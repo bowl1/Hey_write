@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tenancy import is_guest
+
 from typing import Any
 
 from psycopg.types.json import Jsonb
@@ -170,6 +172,12 @@ def persist_agent_state(state: dict[str, Any]) -> dict[str, Any]:
         and not state.get("blocked_reason")
         and bool(candidate_draft.strip())
     )
+    if is_guest():
+        return {
+            "active_template_id": active_template_id if accepted else state.get("active_template_id"),
+            "current_draft": candidate_draft if accepted else state.get("previous_draft", ""),
+            "draft_accepted": accepted,
+        }
     input_state = {
         "action": state.get("action"),
         "intent": state.get("intent"),

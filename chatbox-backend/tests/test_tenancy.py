@@ -33,7 +33,7 @@ class TenancyTests(unittest.TestCase):
         with TestClient(app) as client, patch("main.ensure_workspace") as provision:
             for path in ("/workspace", "/templates", "/agent/sessions", "/agent/session/known-id"):
                 self.assertEqual(client.get(path).status_code, 401)
-            self.assertEqual(client.post("/agent/run", json={"action": "wild", "intent": "test"}).status_code, 401)
+            self.assertEqual(client.post("/agent/run", headers={"Authorization": "Bearer "}, json={"action": "wild", "intent": "test"}).status_code, 401)
             self.assertEqual(client.post("/templates", json={"title": "test", "content": "test"}).status_code, 401)
             self.assertEqual(client.get("/health").status_code, 200)
             provision.assert_not_called()

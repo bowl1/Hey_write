@@ -71,10 +71,10 @@ export default function Auth({ Workspace }: { Workspace: React.ComponentType<Wor
       onRequireAuth={request => { setPendingGeneration(request || null); setOpen(true); }}
       pendingGeneration={session ? pendingGeneration : null} onPendingHandled={() => setPendingGeneration(null)} />
     {session && message && <p role="alert">{message}</p>}
-    <AuthDialog ref={dialog} aria-label="Sign in to generate" onCancel={event => { event.preventDefault(); if (!busy) closeDialog(); }}>
+    <AuthDialog ref={dialog} aria-label="Sign in to save conversations" onCancel={event => { event.preventDefault(); if (!busy) closeDialog(); }}>
     <ModalCloseButton type="button" aria-label="Close sign-in" disabled={busy} onClick={closeDialog}>×</ModalCloseButton>
     <Title>Hey Write!</Title>
-    <Subtitle>{signUp ? "Create your private writing workspace." : pendingGeneration ? "Sign in to start writing. Your request is saved." : "Sign in to your writing workspace."}</Subtitle>
+    <Subtitle>{signUp ? "Create your private writing workspace." : pendingGeneration ? "Sign in to start writing. Your request is saved." : "Sign in to save your conversations."}</Subtitle>
     {!ready && <p role="status">Checking your session…</p>}
     {!supabase ? <p role="alert">Sign-in is not configured. Please contact the workspace administrator.</p> : <>
       <AuthForm onSubmit={submit}>

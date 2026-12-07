@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from langgraph.graph import END, StateGraph
 from observability import agent_run_config
-from tenancy import tenant_id
+from tenancy import is_guest, tenant_id
 
 from .nodes import (
     evaluator_node,
@@ -81,7 +81,7 @@ writing_graph = build_graph()
 def run_agent(request: AgentRunRequest) -> AgentRunResponse:
     session_id = request.session_id or str(uuid4())
     initial_state: WritingAgentState = {
-        "tenant_id": tenant_id(),
+        "tenant_id": None if is_guest() else tenant_id(),
         "session_id": session_id,
         "run_id": str(uuid4()),
         "action": request.action,

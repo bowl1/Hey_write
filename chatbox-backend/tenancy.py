@@ -11,6 +11,19 @@ from fastapi import HTTPException
 from psycopg import sql
 from pydantic import BaseModel, ValidationError
 
+_guest = ContextVar("guest", default=False)
+
+def is_guest():
+    return _guest.get()
+
+@contextmanager
+def guest_context():
+    token = _guest.set(True)
+    try:
+        yield
+    finally:
+        _guest.reset(token)
+
 _tenant = ContextVar("tenant_id", default=None)
 
 

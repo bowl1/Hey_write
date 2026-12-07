@@ -1,3 +1,4 @@
+from functools import lru_cache
 import hashlib
 import json
 import math
@@ -7,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
-from tenancy import configure_tenant_connection, validate_runtime_role
+from tenancy import is_guest, configure_tenant_connection, validate_runtime_role
 from dotenv import load_dotenv
 from langchain_openai import OpenAIEmbeddings
 from psycopg.rows import dict_row
@@ -245,6 +246,8 @@ def list_templates() -> list[dict[str, Any]]:
 def get_template(template_id: str) -> dict[str, Any] | None:
     if template_id.startswith("default:"):
         return next((template for template in list_public_templates() if template["id"] == template_id), None)
+    if is_guest():
+        return None
     with get_connection() as conn:
         row = conn.execute(
             """
@@ -342,27 +345,29 @@ def search_templates_with_metadata(query: str, limit: int = 3) -> list[dict[str,
     query_embedding = embed_text(query)
     query_vector = vector_literal(query_embedding)
     candidate_limit = max(limit, RETRIEVAL_CANDIDATE_LIMIT)
-    with get_connection() as conn:
-        vector_rows = conn.execute(
-            """
-            SELECT id, title, category, description, tags, style, language,
-                   use_cases, structure, content, enabled, version, created_at, updated_at,
-                   embedding OPERATOR(public.<=>) %s::public.vector AS distance
-            FROM templates
-            WHERE enabled = true AND embedding IS NOT NULL
-            ORDER BY embedding OPERATOR(public.<=>) %s::public.vector
-            LIMIT %s
-            """,
-            (query_vector, query_vector, candidate_limit),
-        ).fetchall()
-        lexical_rows = conn.execute(
-            """
-            SELECT id, title, category, description, tags, style, language,
-                   use_cases, structure, content, enabled, version, created_at, updated_at
-            FROM templates
-            WHERE enabled = true
-            """,
-        ).fetchall()
+    vector_rows, lexical_rows = [], []
+    if not is_guest():
+        with get_connection() as conn:
+            vector_rows = conn.execute(
+                """
+                SELECT id, title, category, description, tags, style, language,
+                       use_cases, structure, content, enabled, version, created_at, updated_at,
+                       embedding OPERATOR(public.<=>) %s::public.vector AS distance
+                FROM templates
+                WHERE enabled = true AND embedding IS NOT NULL
+                ORDER BY embedding OPERATOR(public.<=>) %s::public.vector
+                LIMIT %s
+                """,
+                (query_vector, query_vector, candidate_limit),
+            ).fetchall()
+            lexical_rows = conn.execute(
+                """
+                SELECT id, title, category, description, tags, style, language,
+                       use_cases, structure, content, enabled, version, created_at, updated_at
+                FROM templates
+                WHERE enabled = true
+                """,
+            ).fetchall()
 
     public_templates = list_public_templates()
     public_distances = {}
@@ -449,6 +454,8 @@ def list_public_templates() -> list[dict[str, Any]]:
 
 def load_public_template_vectors(templates: list[dict[str, Any]]) -> dict[str, list[float]]:
     """Persist only trusted bundled content; never cache private templates here."""
+    if is_guest():
+        return {template["id"]: list(public_embedding(build_embedding_text(template))) for template in templates}
     texts = {template["id"]: build_embedding_text(template) for template in templates}
     hashes = {key: hashlib.sha256(text.encode()).hexdigest() for key, text in texts.items()}
     vectors = {}
@@ -497,3 +504,8 @@ def reindex_templates() -> int:
             upsert_template_embedding(template)
             count += 1
     return count
+
+
+@lru_cache(maxsize=128)
+def public_embedding(text: str) -> tuple[float, ...]:
+    return tuple(embed_text(text))

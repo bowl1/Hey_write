@@ -600,10 +600,6 @@ export const Home: React.FC<WorkspaceProps> = ({ userId, email, onSignOut, onReq
     const selection = explicitTemplate || chosenTemplate;
     if (!intent.trim()) return;
     if (action === "continue_editing" && !response.trim()) return;
-    if (!userId) {
-      onRequireAuth?.({ action, intent, style, language, selectedTemplateId: selection?.id, selectedTemplateTitle: selection?.title });
-      return;
-    }
     const previousResponse = response;
     const currentDraft = responseSections.draft || response;
     setLoading(true);
@@ -629,7 +625,7 @@ export const Home: React.FC<WorkspaceProps> = ({ userId, email, onSignOut, onReq
           active_template_id:
             action === "continue_editing" ? activeTemplateId : null,
         }),
-      });
+      }, !userId);
 
       if (!res.ok)
         throw new Error(`Server returned ${res.status}: ${await res.text()}`);
@@ -643,7 +639,7 @@ export const Home: React.FC<WorkspaceProps> = ({ userId, email, onSignOut, onReq
       setAgentTrace(data.trace || []);
       const nextSessionId = data.state?.session_id || sessionId;
       setSessionId(nextSessionId);
-      if (nextSessionId) {
+      if (userId && nextSessionId) {
         window.localStorage.setItem(SESSION_STORAGE_KEY, nextSessionId);
       }
       setActiveTemplateId(data.state?.active_template_id || null);
@@ -770,7 +766,7 @@ export const Home: React.FC<WorkspaceProps> = ({ userId, email, onSignOut, onReq
   };
 
   const currentSessionFallback: AgentSessionSummary | null =
-    sessionId && history.length > 0
+    userId && sessionId && history.length > 0
       ? {
           session_id: sessionId,
           title:
@@ -1072,7 +1068,7 @@ export const Home: React.FC<WorkspaceProps> = ({ userId, email, onSignOut, onReq
         />
         <h2>Conversation History</h2>
         {sessionError && <p role="alert">{sessionError}</p>}
-        {visibleSessions.length === 0 && <p>No saved sessions yet.</p>}
+        {visibleSessions.length === 0 && <p>{userId ? "No saved sessions yet." : "Sign in to save conversations. Guest conversations last only while this page is open."}</p>}
         {visibleSessions.length > 0 && (
           <SessionList data-testid="session-list">
             {visibleSessions.map((session) => {

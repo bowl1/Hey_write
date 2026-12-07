@@ -58,6 +58,8 @@ https://github.com/user-attachments/assets/bca2437f-75ee-4b74-9d54-91a74065c3bc
 - Your intent is automatically matched to the most relevant template using hybrid retrieval (semantic search + BM25).
 - If no suitable template is found, the app suggests using wild mode for freeform generation.
 
+- Use without signing in: generate and revise drafts using public templates. Guest conversations stay in the current page and are lost on refresh.
+- Sign in to save and reopen conversations in your account.
 - Maintains multi-turn conversation history
 - Revisit previous results and modify based on that
 - Summarize and highlight the changes made between the previous version and the newly generated content
@@ -89,7 +91,7 @@ The frontend runs on Vercel, which forwards `/api/*` requests to the FastAPI bac
 
 The [GitHub Actions workflow](.github/workflows/deploy-backend.yml) runs regression tests and production database migrations before calling the [Azure deployment script](scripts/deploy-azure.sh). Docker builds the backend image on the GitHub runner, pushes it to Azure Container Registry, and deploys a new Container Apps revision. GitHub authenticates to Azure through OIDC. The script checks revision readiness and public endpoints, and attempts a rollback if deployment checks fail. Authenticated database access and model generation require separate verification.
 
-The React client uses Supabase for sign-in and sends the access token to FastAPI. Private API requests resolve the workspace from the verified user; database transactions apply that identity through `app.tenant_id` and forced row-level security (RLS).
+The React client can generate and revise drafts without signing in. Guest runs use bundled public templates and client-supplied conversation context, without reading or writing account sessions or personal memory. Signing in enables saved conversations and private workspace features. The React client uses Supabase for sign-in and sends the access token to FastAPI. Private API requests resolve the workspace from the verified user; database transactions apply that identity through `app.tenant_id` and forced row-level security (RLS).
 
 ```mermaid
 flowchart TB
@@ -202,14 +204,14 @@ A failed draft receives **one feedback-driven revision** by default, followed by
 
 - **Template gate:** automatic matching requires a score of at least `0.60`. Qualified private templates take priority; candidates within `0.05` in the preferred group require user selection. No match or an unavailable selected template blocks generation.
 - **Template consistency:** generation uses only the selected template. Continued editing retains the active template; wild mode skips retrieval. Explicit selection still requires access to that template.
-- **Account isolation:** private endpoints validate Supabase authentication and derive the workspace from the authenticated user. Client input cannot select another user's workspace.
+- **Account isolation:** `/agent/run` accepts unauthenticated, non-persistent guest runs; private endpoints validate Supabase authentication and derive the workspace from the authenticated user. Client input cannot select another user's workspace.
 - **Tenant RLS:** private data uses shared tables in the `heywrite` schema, with required `tenant_id` columns, composite keys, and forced RLS. The backend sets authenticated identity per transaction and rejects database roles that bypass RLS or own the tables. Administrative migrations are separate from runtime reads/writes. Apply the versioned [Supabase migrations](supabase/migrations) before deploying this version.
 - **Bounded execution:** the graph enforces a step limit, bounded conversation context, and a retry limit.
 - **Accepted-result gate:** only nonempty, unblocked drafts that pass evaluation replace the saved draft. Failed attempts remain available for inspection and do not enter accepted assistant memory.
 
 Run database integration tests against a disposable PostgreSQL database with pgvector by setting `RLS_TEST_DATABASE_URL` and running `.venv/bin/python -m unittest discover -s tests` from `chatbox-backend`. The full regression gate below provisions its own disposable database and applies the migrations.
 
-Generation, revisions, and the LLM evaluator receive bounded conversation context: up to 20 recent user/assistant messages, 4,000 characters per message, and 12,000 content characters total. Existing sessions load their history from the tenant's database instead of trusting the client copy. The latest request overrides conflicting older instructions.
+Generation, revisions, and the LLM evaluator receive bounded conversation context: up to 20 recent user/assistant messages, 4,000 characters per message, and 12,000 content characters total. Authenticated existing sessions load their history from the tenant's database instead of trusting the client copy. Guest runs receive their context from the current page. The latest request overrides conflicting older instructions.
 
 Only nonempty drafts that pass evaluation and are not blocked update the saved draft and active template. Failed candidates remain in `agent_runs` for inspection, while the previous valid draft and its settings are preserved. Rejected candidates do not enter the assistant conversation memory. The API reports `state.draft_accepted` and `state.current_draft`; the UI retains the saved draft and explains a rejected attempt, including after reopening the session.
 

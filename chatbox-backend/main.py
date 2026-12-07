@@ -14,7 +14,7 @@ from schemas import (
 )
 from template_store import list_templates, list_public_templates, get_template, save_template, upsert_template_embedding
 from observability import shutdown_observability
-from tenancy import authenticate, tenant_context, tenant_id, ensure_workspace
+from tenancy import guest_context, authenticate, tenant_context, tenant_id, ensure_workspace
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 
@@ -37,6 +37,9 @@ app = FastAPI(lifespan=lifespan)
 async def tenant_middleware(request, call_next):
     if request.method == "OPTIONS" or request.url.path == "/health" or (request.method == "GET" and request.url.path == "/public/templates"):
         return await call_next(request)
+    if request.method == "POST" and request.url.path == "/agent/run" and not request.headers.get("authorization"):
+        with guest_context():
+            return await call_next(request)
     try:
         user = await authenticate(request.headers.get("authorization"))
     except HTTPException as exc:

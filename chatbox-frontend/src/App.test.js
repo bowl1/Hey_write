@@ -13,16 +13,18 @@ beforeEach(() => {
   });
 });
 
-test("guests can explore the interface and generation requests sign-in without calling the API", () => {
-  global.fetch = jest.fn();
+test("guests can explore the interface and generate without signing in or saving locally", async () => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ reply: "Guest draft", state: { session_id: "guest-session", draft_accepted: true } }) });
   const requireAuth = jest.fn();
   render(<Home onRequireAuth={requireAuth} />);
   expect(screen.getByText("Generate with Template")).toBeInTheDocument();
   const input = screen.getByPlaceholderText(/Summarize today's product sync meeting/);
   fireEvent.change(input, { target: { value: "write a welcome note" } });
   fireEvent.click(screen.getByRole("button", { name: /Generate something wild/ }));
-  expect(requireAuth).toHaveBeenCalledWith({ action: "wild", intent: "write a welcome note", style: "Formal", language: "English" });
-  expect(global.fetch).not.toHaveBeenCalled();
+  await screen.findByText("Guest draft");
+  expect(requireAuth).not.toHaveBeenCalled();
+  expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/agent/run"), expect.objectContaining({ method: "POST" }), true);
+  expect(window.localStorage.length).toBe(0);
   expect(input).toHaveValue("write a welcome note");
 });
 

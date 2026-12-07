@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tenancy import is_guest
+
 from langchain_runner.rag_chain import get_llm_chain
 from template_store import MIN_MATCH_SCORE, TEMPLATE_CHOICE_SCORE_GAP, get_template, search_templates_with_metadata
 
@@ -15,6 +17,8 @@ def append_trace(state: WritingAgentState, node: str, **data) -> list[dict]:
 
 
 def load_session_node(state: WritingAgentState) -> WritingAgentState:
+    if is_guest():
+        return {"trace": append_trace(state, "load_session", found=False, persistence="disabled")}
     session = load_session(state["session_id"])
     updates: WritingAgentState = {
         "trace": append_trace(
@@ -443,13 +447,13 @@ def revise_with_feedback_node(state: WritingAgentState) -> WritingAgentState:
 
 def persist_state_node(state: WritingAgentState) -> WritingAgentState:
     saved = persist_agent_state(state)
-    memory_update = remember_accepted_request({**state, **saved})
+    memory_update = {"status": "disabled"} if is_guest() else remember_accepted_request({**state, **saved})
     return {
         **saved,
         "trace": append_trace(
             state,
             "persist_state",
-            status="ok",
+            status="disabled" if is_guest() else "ok",
             session_id=state.get("session_id"),
             memory_update=memory_update,
         )
