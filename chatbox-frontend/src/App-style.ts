@@ -993,34 +993,6 @@ export const TemplateRow = styled.button`
   }
 `;
 
-export const TemplateDetail = styled.div`
-  padding: 0.7rem;
-  border-top: 1px solid ${border};
-  background: ${paper};
-
-  p {
-    margin: 0.25rem 0;
-    color: ${body};
-    font-size: 0.76rem;
-    line-height: 1.45;
-  }
-
-  pre {
-    margin: 0.55rem 0 0;
-    max-height: 160px;
-    overflow: auto;
-    white-space: pre-wrap;
-    font-family: "Lora", Georgia, serif;
-    font-size: 0.74rem;
-    line-height: 1.5;
-    color: ${body};
-    background: ${linen};
-    border: 1px solid ${border};
-    padding: 0.6rem;
-    border-radius: 2px;
-  }
-`;
-
 export const TemplateModalBackdrop = styled.div`
   position: fixed;
   inset: 0;
@@ -1221,18 +1193,6 @@ export const TemplateInput = styled.input`
 `;
 
 // Authentication uses the same warm palette with a quieter secondary action.
-export const AuthPage = styled.main`
-  min-height: 100vh;
-  min-height: 100svh;
-  display: grid;
-  place-items: center;
-  padding: 2rem 1rem;
-`;
-
-export const AuthCard = styled(ChatBox)`
-  max-width: 440px;
-`;
-
 export const AuthDialog = styled.dialog`
   width: calc(100% - 2rem);
   max-width: 440px;

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../supabase";
 import { Panel, DropdownHeader, SessionOpenButton } from "../App-style";
 
