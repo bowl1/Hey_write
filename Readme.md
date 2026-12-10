@@ -24,19 +24,18 @@ Template selection is handled as a retrieval and decision problem, not left to a
 https://github.com/user-attachments/assets/bca2437f-75ee-4b74-9d54-91a74065c3bc
 
 
-<div style="display: flex; gap: 10px; flex-wrap: wrap;">
+#### Template Library
 
-  Template Library
-  <img src="images/web1.png" alt="Web UI 1" width="600">
+<img src="images/web1.png" alt="Web UI 1" width="600">
 
-  Agent trace & Evaluation
-    <img src="images/web2.png" alt="Web UI 2" width="600">
-</div>
+#### Agent trace & Evaluation
 
-
+<img src="images/web2.png" alt="Web UI 2" width="600">
 
 #### langfuse trace
+
 <img src="images/langfuse-tracing.png" alt="Web UI 4" width="600">
+
 ---
 
 ## 🚀 Features
