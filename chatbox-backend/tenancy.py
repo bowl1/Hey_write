@@ -1,4 +1,4 @@
-"""Authenticated workspaces isolated by tenant_id and PostgreSQL RLS."""
+"""Signed-in users, isolated by tenant_id and PostgreSQL RLS."""
 
 import os
 from contextlib import contextmanager
@@ -11,19 +11,6 @@ from fastapi import HTTPException
 from psycopg import sql
 from pydantic import BaseModel, ValidationError
 
-_guest = ContextVar("guest", default=False)
-
-def is_guest():
-    return _guest.get()
-
-@contextmanager
-def guest_context():
-    token = _guest.set(True)
-    try:
-        yield
-    finally:
-        _guest.reset(token)
-
 _tenant = ContextVar("tenant_id", default=None)
 
 
@@ -32,11 +19,6 @@ def tenant_id() -> str:
     if value is None:
         raise RuntimeError("An authenticated tenant context is required")
     return value
-
-
-def tenant_schema(value: str) -> str:
-    """Legacy schema name, retained only for migration tooling and fixtures."""
-    return "tenant_" + UUID(value).hex
 
 
 def configure_tenant_connection(conn) -> None:
@@ -80,7 +62,7 @@ class AuthenticatedUser(BaseModel):
 
 async def authenticate(authorization: str | None) -> AuthenticatedUser:
     if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(401, "Sign in to access your workspace", headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(401, "Sign in to use saved forms", headers={"WWW-Authenticate": "Bearer"})
     token = authorization[7:].strip()
     if not token:
         raise HTTPException(401, "Invalid access token")
@@ -107,12 +89,11 @@ async def authenticate(authorization: str | None) -> AuthenticatedUser:
 
 
 def ensure_workspace() -> None:
-    """Check deployment readiness. New accounts require no schema/table creation."""
-    from template_store import get_connection
+    """Check that the migrations were applied. New accounts need no setup of their own."""
+    from db import get_connection
     with get_connection() as conn:
-        for table in ("templates", "agent_sessions", "agent_runs", "messages", "memory_profiles", "session_summaries"):
-            row = conn.execute("""SELECT c.relrowsecurity AND c.relforcerowsecurity AS secured
-                FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-                WHERE n.nspname = 'heywrite' AND c.relname = %s AND c.relkind = 'r'""", (table,)).fetchone()
-            if not row or not row["secured"]:
-                raise RuntimeError("Shared schema is not ready; apply supabase/migrations before serving traffic")
+        row = conn.execute("""SELECT c.relrowsecurity AND c.relforcerowsecurity AS secured
+            FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'heywrite' AND c.relname = 'saved_fills' AND c.relkind = 'r'""").fetchone()
+        if not row or not row["secured"]:
+            raise RuntimeError("The database is not ready; apply supabase/migrations before serving traffic")

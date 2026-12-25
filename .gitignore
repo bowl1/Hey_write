@@ -41,3 +41,7 @@ chroma_db/
 
 # Keep project documentation local only
 /docs/
+/doc.md
+
+# Partial evaluation runs
+chatbox-backend/tests/evals/reports/docfill-partial.*

@@ -9,11 +9,11 @@ test("API requests use the current refreshed access token", async () => {
   createClient.mockReturnValue({ auth: { getSession } });
   const { apiFetch } = require("./supabase");
   global.fetch = jest.fn().mockResolvedValue({ ok: true });
-  await apiFetch("/agent/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  await apiFetch("/fills", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   const options = global.fetch.mock.calls[0][1];
   expect(options.headers.get("Authorization")).toBe("Bearer refreshed-token");
   expect(options.headers.get("Content-Type")).toBe("application/json");
   getSession.mockResolvedValue({ data: { session: null } });
-  await expect(apiFetch("/templates")).rejects.toThrow("Please sign in again.");
+  await expect(apiFetch("/fills")).rejects.toThrow("Please sign in again.");
   expect(global.fetch).toHaveBeenCalledTimes(1);
 });

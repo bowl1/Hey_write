@@ -1,0 +1,27 @@
+[
+  {
+    "id": "rental-contract",
+    "title": "Check a rental contract",
+    "description": "Compare a Danish rental contract with the listing and the landlord's emails, and check its terms against current Danish law.",
+    "template": "rental-checklist.docx",
+    "files": [
+      "rental-contract.pdf",
+      "apartment-listing.docx",
+      "landlord-emails.eml"
+    ]
+  },
+  {
+    "id": "trip-spending",
+    "title": "Add up what a trip cost",
+    "description": "Turn receipt photos, a scanned invoice, a ticket email and a bank screenshot into one spending sheet in Danish kroner, and spot a wrong card charge.",
+    "template": "trip-spending.xlsx",
+    "files": [
+      "lunch-receipt.jpg",
+      "dinner-receipt.jpg",
+      "hotel-invoice-scan.pdf",
+      "train-ticket.eml",
+      "bank-app.png",
+      "my-budget.txt"
+    ]
+  }
+]

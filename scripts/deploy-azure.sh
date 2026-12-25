@@ -85,15 +85,15 @@ done
 [ "$ready" = true ] || { echo 'Candidate did not become ready'; exit 1; }
 
 # 通过应用的公开 HTTPS 域名检查实际服务响应；这里不经过 Vercel。
-# /health 检查进程响应；/public/templates 检查公开模板读取。
+# /health 检查进程响应；/fill/samples 检查免登录的填表示例。
 # 这些检查不能替代真实登录后的数据库/RLS 和模型生成验证。
 fqdn=$(az containerapp show "${app_args[@]}" --query properties.configuration.ingress.fqdn -o tsv)
 test -n "$fqdn"
 curl -fsS --retry 5 --retry-delay 2 --max-time 20 "https://$fqdn/health" >/dev/null
-curl -fsS --retry 3 --retry-delay 2 --max-time 20 "https://$fqdn/public/templates" >/dev/null
+curl -fsS --retry 3 --retry-delay 2 --max-time 20 "https://$fqdn/fill/samples" >/dev/null
 
 # 私有接口在未携带登录 token 时应返回 401，验证认证保护没有意外失效。
-status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "https://$fqdn/agent/memory")
+status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "https://$fqdn/fills")
 [ "$status" = 401 ] || { echo 'Authentication smoke check failed'; exit 1; }
 
 # 所有检查通过，移除退出回退钩子，正常结束发布。
