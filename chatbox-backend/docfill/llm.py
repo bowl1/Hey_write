@@ -8,7 +8,12 @@ from typing import Any
 
 import httpx
 
+from . import tracing
+
 BASE_URL = "https://api.deepseek.com"
+
+STEP_NAMES = {"submit_plan": "read the template", "submit_verdicts": "judge the quotes",
+              "submit_disagreements": "look for disagreements", "submit_answers": "think", "submit_law": "think"}
 
 
 class ModelError(RuntimeError):
@@ -48,7 +53,9 @@ class DeepSeek:
         }
         if force:
             body["tool_choice"] = {"type": "function", "function": {"name": force}}
-        data = self._post("/chat/completions", body, {"Authorization": f"Bearer {self.key}"})
+        with tracing.step(STEP_NAMES.get(force or "", "think"), "generation", model=self.model) as step:
+            data = self._post("/chat/completions", body, {"Authorization": f"Bearer {self.key}"})
+            step.update(usage_details=token_counts(data))
         try:
             message = data["choices"][0]["message"]
         except (KeyError, IndexError) as exc:
@@ -57,11 +64,13 @@ class DeepSeek:
 
     def web_search(self, question: str) -> dict:
         """Let the model search on its own. Returns its answer and the pages it saw."""
-        data = self._post("/anthropic/v1/messages", {
-            "model": self.model, "max_tokens": 1500, "thinking": {"type": "disabled"},
-            "tools": [{"type": "deepseek_web_search", "name": "deepseek_web_search"}],
-            "messages": [{"role": "user", "content": question}],
-        }, {"x-api-key": self.key})
+        with tracing.step("search the web", "generation", model=self.model) as step:
+            data = self._post("/anthropic/v1/messages", {
+                "model": self.model, "max_tokens": 1500, "thinking": {"type": "disabled"},
+                "tools": [{"type": "deepseek_web_search", "name": "deepseek_web_search"}],
+                "messages": [{"role": "user", "content": question}],
+            }, {"x-api-key": self.key})
+            step.update(usage_details=token_counts(data))
         cited, seen, answer = [], [], ""
         for block in data.get("content", []):
             if block.get("type") == "text":
@@ -70,6 +79,15 @@ class DeepSeek:
             elif block.get("type") == "web_search_tool_result":
                 seen += [r["url"] for r in block.get("content") or [] if r.get("url")]
         return {"answer": answer.strip(), "urls": list(dict.fromkeys(cited + seen))}
+
+
+def token_counts(data: dict) -> dict[str, int]:
+    """Tokens of one call. Cached input costs less, so it is counted apart."""
+    usage = data.get("usage") or {}
+    total = usage.get("prompt_tokens", usage.get("input_tokens")) or 0
+    cached = usage.get("prompt_cache_hit_tokens") or 0
+    return {"input": total - cached, "input_cached_tokens": cached,
+            "output": usage.get("completion_tokens", usage.get("output_tokens")) or 0}
 
 
 def call_arguments(call: dict) -> dict:

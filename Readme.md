@@ -29,30 +29,31 @@ flowchart LR
     Agent <--> Tools["Search files · official sources<br/>exchange rates · calculator"]
     Agent --> Check["Code checks quotes,<br/>figures and sums"]
     Check --> Judge["Second model call:<br/>does the quote support it?"]
-    Judge -->|"failed, once"| Agent
-    Judge --> User["You review<br/>and download"]
+    Judge --> Rival["Third model call: does<br/>another file disagree?"]
+    Rival -->|"a check failed"| Agent
+    Rival --> User["You review<br/>and download"]
 ```
 
-The model proposes and code decides. A quote must exist in its source, every figure must be in the evidence, and every sum is calculated again. The law is chosen once, with proof that it covers the situation and the date. Rows cannot cite any other law.
+The model proposes and code decides. A quote must exist in its source, every figure must be in the evidence, and every sum is calculated again. The agent does not always notice when two files disagree, so each amount and date is also compared with the other files. The law is chosen once, with proof that it covers the situation and the date. Rows cannot cite any other law.
 
 ## Results
 
-Nine cases with hand-written labels, one run each, 25 December 2026. The held-out cases were not used to tune the prompts.
+Nine cases with hand-written labels, one run each, 26 December 2026. The held-out cases were not used to tune the prompts, but one of them, a Danish room, showed where the disagreement check needed a limit.
 
 | Held-out cases | One prompt | Agent, unchecked | Full product |
 | --- | --- | --- | --- |
-| Correct values | 45/52 | 52/52 | 51/52 |
+| Correct values | 44/52 | 52/52 | 51/52 |
 | Conflicts found | 1/1 | 1/1 | 1/1 |
-| Left blank when there is no answer | 28/28 | 23/28 | 27/28 |
-| Wrong among shown answers | 3/56 | 5/72 | 1/72 |
+| Left blank when there is no answer | 27/28 | 26/28 | 28/28 |
+| Wrong among shown answers | 5/62 | 2/71 | 0/72 |
 
-On the development cases the full product got 64 of 67 values right. All cases and misses are in the [full report](chatbox-backend/tests/evals/reports/docfill-latest.md).
+On the development cases the full product got 63 of 67 values right and left the other four blank. In 40 runs of the trip example it reported the disputed amount every time; in 11 of them only the third check had noticed it. All cases and misses are in the [full report](chatbox-backend/tests/evals/reports/docfill-latest.md).
 
 ## Limits
 
 - It can still be wrong, above all about which section of a law fits a case. It is not legal advice.
 - Law lookup works for Denmark and Sweden. Exchange rates convert to DKK or SEK.
-- The rental example takes about 80 seconds.
+- On the live site the trip example takes about 45 seconds and the rental example about 2 minutes.
 - Text from your files is sent to DeepSeek and OpenAI.
 
 ## Built with
@@ -64,11 +65,12 @@ On the development cases the full product got 64 of 67 values right. All cases a
 | Models | DeepSeek for the agent and judge, OpenAI embeddings for search |
 | Search | Semantic search and BM25, in memory for each request |
 | Photos | RapidOCR, on our own server |
+| Tracing | Langfuse: steps, times and token counts, never text from your files |
 | Accounts and saved forms | Supabase Auth, PostgreSQL with row-level security |
 
 ## Run it locally
 
-Put `DEEPSEEK_API_KEY` and `OPENAI_API_KEY` in `.env`. To save forms, also set `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, and in `chatbox-frontend/.env` set `REACT_APP_SUPABASE_URL` and `REACT_APP_SUPABASE_PUBLISHABLE_KEY`.
+Put `DEEPSEEK_API_KEY` and `OPENAI_API_KEY` in `.env`. To save forms, also set `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, and in `chatbox-frontend/.env` set `REACT_APP_SUPABASE_URL` and `REACT_APP_SUPABASE_PUBLISHABLE_KEY`. Tracing is optional and needs `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL`.
 
 ```bash
 bash run_local.sh                                              # http://localhost:3000

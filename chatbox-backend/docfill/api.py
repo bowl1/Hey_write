@@ -12,6 +12,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
+from . import tracing
 from .agent import Run
 from .documents import MAX_FILE_BYTES, DocumentError, parse_document, preview
 from .llm import DeepSeek, ModelError, embed_texts
@@ -114,19 +115,24 @@ def run(request: Request, template: UploadFile | None = File(None), files: list[
         if not _slots.acquire(blocking=False):
             yield json.dumps({"type": "error", "message": "The service is busy. Please try again in a minute."}) + "\n"
             return
+        trace = tracing.start("fill a form", source=sample_id or "own files", files=len(source_files), blanks=len(parsed.slots))
         try:
             documents = []
             for number, file in enumerate(source_files, 1):  # reported one by one: photos are slow, and proxies hang up
                 yield json.dumps({"type": "step", "group": "", "icon": "file", "text": f"Reading {file[0]}"}) + "\n"
-                documents.append(parse_document(f"D{number}", *file))
-            for event in Run(llm, parsed, documents, embed_texts).stream():
+                with tracing.step(f"read file {number}", parent=trace):
+                    documents.append(parse_document(f"D{number}", *file))
+            for event in Run(llm, parsed, documents, embed_texts, trace).stream():
                 yield json.dumps(event, ensure_ascii=False) + "\n"
         except (DocumentError, ModelError) as exc:
+            trace.failed(exc)
             yield json.dumps({"type": "error", "message": str(exc)}) + "\n"
-        except Exception:
+        except Exception as exc:
+            trace.failed(exc)
             logger.error("Fill run failed", exc_info=True)
             yield json.dumps({"type": "error", "message": "Something went wrong. Please try again."}) + "\n"
         finally:
+            trace.end()
             _slots.release()
 
     return StreamingResponse(events(), media_type="application/x-ndjson",

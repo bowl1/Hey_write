@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import unittest
 import zipfile
 from pathlib import Path
@@ -11,16 +12,17 @@ from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 from PIL import Image
 
-from docfill import api, denmark, web
-from docfill.agent import Run
+from docfill import api, denmark, tracing, web
+from docfill.agent import Run, one_figure
 from docfill.law import Governing, check_choice
 from docfill.documents import Block, Document, DocumentError, parse_document
-from docfill.llm import ModelError
+from docfill.llm import ModelError, token_counts
 from docfill.retrieval import HybridIndex
 from docfill.template import export_template, parse_template
 from docfill.verify import calculate, check_evidence, dates, numbers, quote_in, unsupported_figures
 from main import app
 
+os.environ["LANGFUSE_TRACING_ENABLED"] = "false"  # tests must never send traces
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
 
 
@@ -36,8 +38,8 @@ def call(name, args, call_id="c1"):
 class FakeModel:
     """Plays back a script for the agent; plans and verdicts are generated."""
 
-    def __init__(self, kinds, script, reject=()):
-        self.kinds, self.script, self.reject = kinds, list(script), set(reject)
+    def __init__(self, kinds, script, reject=(), rivals=()):
+        self.kinds, self.script, self.reject, self.rivals = kinds, list(script), set(reject), list(rivals)
         self.seen, self.questions, self.urls = [], [], []
 
     def chat(self, messages, tools, force=None):
@@ -49,6 +51,8 @@ class FakeModel:
             return call("submit_verdicts", {"verdicts": [
                 {"slot_id": c["slot_id"], "supported": c["slot_id"] not in self.reject, "reason": "wrong party"}
                 for c in claims]})
+        if force == "submit_disagreements":
+            return call("submit_disagreements", {"disagreements": self.rivals})
         self.seen.append(messages)
         return self.script.pop(0)
 
@@ -210,6 +214,57 @@ class AgentTests(unittest.TestCase):
             self.assertRegex(answer["problem"], reason)
         self.assertEqual(self.dependent(*good, reject=["S2/2"], tries=2)["status"], "unverified")
 
+    def overlooked(self, script, rival, documents=(CONTRACT, LISTING)):
+        """The agent reports the rent without saying that the listing gives another one."""
+        model = FakeModel({"t0:Rent": "fact", "t0:Year": "computed"}, script, rivals=[rival])
+        events = list(Run(model, word_template("Item", "Rent", "Year"), list(documents)).stream())
+        return next(e["answers"] for e in events if e["type"] == "answers"), model
+
+    def test_a_disagreement_the_agent_overlooked_is_sent_back_and_then_put_to_the_user(self):
+        rival = {"slot_id": "S1", "same_thing": "the rent", "source_id": "D2-1", "quote": "SEK 13,900", "value": "13900"}
+        months = Document("D3", "note.txt", "file", [Block("D3-1", "We pay for 12 months.", "Line 1")])
+        year = {"source_id": "D3-1", "quote": "12 months"}
+        silent = call("submit_answers", {"answers": [
+            {"slot_id": "S1", "status": "filled", "value": "14500", "evidence": [RENT]},
+            {"slot_id": "S2", "status": "filled", "value": "174000", "calculation": "14500 * 12", "evidence": [RENT, year]}]})
+        listing = {"source_id": "D2-1", "quote": "SEK 13,900"}
+        settled = call("submit_answers", {"answers": [
+            {"slot_id": "S1", "status": "conflict", "value": "", "evidence": [], "alternatives": [
+                {"value": "14500", "evidence": [RENT]}, {"value": "13900", "evidence": [listing]}]},
+            {"slot_id": "S2", "status": "conflict", "value": "", "evidence": [], "depends_on": "S1", "alternatives": [
+                {"value": "174000", "calculation": "14500 * 12", "evidence": [RENT, year]},
+                {"value": "166800", "calculation": "13900 * 12", "evidence": [listing, year]}]}]})
+        documents = (CONTRACT, LISTING, months)
+        answers, model = self.overlooked([silent, settled], rival, documents)
+        self.assertEqual([a["status"] for a in answers], ["conflict", "conflict"])
+        self.assertIn("D2-1", model.seen[1][-1]["content"])
+        # The agent repeats itself: the figure is still never shown as verified, nor what was worked out from it.
+        answers, _ = self.overlooked([silent, silent], rival, documents)
+        self.assertEqual([o["value"] for o in answers[0]["alternatives"]], ["14500", "13900"])
+        self.assertEqual((answers[0]["status"], answers[1]["status"], answers[1]["value"]), ("conflict", "unverified", ""))
+        self.assertNotIn("Submit", answers[1]["problem"])
+
+    def test_only_a_single_amount_or_date_is_compared_between_files(self):
+        for text in ("48.50", "SEK 14,500", "14 500 kr", "€45", "2026-12-02", "2 December 2026", "9.500 kr."):
+            self.assertTrue(one_figure(text), text)
+        for text in ("Testvej 9", "Testvej 9, 2. th., 5000 Odense C", "Clause 7: no access", "3 months", "1 to 3", "", "None",
+                     "30 November to 3 December 2026", "The rent is DKK 4.200 per month."):
+            self.assertFalse(one_figure(text), text)
+
+    def test_a_reported_disagreement_must_be_real(self):
+        plain = call("submit_answers", {"answers": [
+            {"slot_id": "S1", "status": "filled", "value": "14500", "evidence": [RENT]},
+            {"slot_id": "S2", "status": "missing", "value": "", "evidence": []}]})
+        real = {"slot_id": "S1", "same_thing": "", "source_id": "listing.docx", "quote": "SEK 13,900", "value": "13900"}
+        self.assertEqual(self.overlooked([plain] * 2, real)[0][0]["status"], "conflict")  # the file's name is enough
+        both = call("submit_answers", {"answers": [{"slot_id": "S1", "status": "filled", "value": "14500", "evidence": [
+            RENT, {"source_id": "D2-1", "quote": "Rent"}]}, {"slot_id": "S2", "status": "missing", "value": "", "evidence": []}]})
+        self.assertEqual(self.overlooked([both] * 2, real)[0][0]["status"], "conflict")
+        for wrong in ({"quote": "SEK 12,000"}, {"value": "12000"}, {"value": "14500"}, {"value": "2026-12-01"}, {"value": ""},
+                      {"source_id": "D1-1", "quote": "SEK 14,500"}):
+            answers, _ = self.overlooked([plain], real | wrong)
+            self.assertEqual(answers[0]["status"], "verified", wrong)
+
     def test_retry_keeps_answers_that_already_passed(self):
         good = {"slot_id": "S1", "status": "filled", "value": "SEK 14,500", "evidence": [RENT]}
         bad = {"slot_id": "2", "status": "filled", "value": "SEK 99", "evidence": [RENT]}  # id without its S
@@ -329,6 +384,57 @@ def choice(source, quote, **extra):
 
 
 NEW, OLD = choice("W1-1", "gäller när en fysisk person hyr ut"), choice("W2-1", "gäller hyresavtal utanför näringsverksamhet")
+
+
+class TracingTests(unittest.TestCase):
+    class Recorder:
+        """Stands in for Langfuse and its steps, and keeps everything it is given."""
+
+        def __init__(self, log, broken=False):
+            self.log, self.broken = log, broken
+
+        def start_observation(self, **details):
+            if self.broken:
+                raise RuntimeError("offline")
+            self.log.append(details)
+            return type(self)(self.log)
+
+        def update(self, **details):
+            self.log.append(details)
+
+        def end(self):
+            self.log.append({"end": True})
+
+    def run_traced(self, log, broken=False):
+        script = [call("search_files", {"query": "secret question"}), submit(value="SEK 14,500", evidence=[RENT])]
+        model = FakeModel({"t0:Answer": "fact"}, script)
+        with patch("docfill.tracing.client", return_value=self.Recorder(log, broken)):
+            trace = tracing.start("fill a form", files=2)
+            events = list(Run(model, word_template("Item", "Answer"), [CONTRACT, LISTING], trace=trace).stream())
+            trace.end()
+        return next(e["answers"] for e in events if e["type"] == "answers")[0]
+
+    def test_steps_are_recorded_without_any_text_from_the_user(self):
+        log = []
+        self.assertEqual(self.run_traced(log)["status"], "verified")
+        names = [entry["name"] for entry in log if "name" in entry]
+        self.assertEqual(names, ["fill a form", "plan", "part 1", "search_files"])
+        self.assertEqual(sum("end" in entry for entry in log), len(names))
+        self.assertIn({"metadata": {"verified": 1}}, log)
+        for private in ("14,500", "Rent", "contract", "listing", "secret", "input", "output"):
+            self.assertNotIn(private, json.dumps(log))
+
+    def test_failures_record_only_their_type_and_never_stop_a_run(self):
+        log = []
+        with self.assertRaises(ValueError), tracing.step("x", parent=tracing.Step(self.Recorder(log))):
+            raise ValueError("rent is 14,500")
+        self.assertIn({"level": "ERROR", "status_message": "ValueError"}, log)
+        self.assertNotIn("14,500", json.dumps(log))
+        self.assertEqual(self.run_traced([], broken=True)["status"], "verified")
+
+    def test_cached_tokens_are_counted_apart(self):
+        self.assertEqual(token_counts({"usage": {"prompt_tokens": 100, "prompt_cache_hit_tokens": 60, "completion_tokens": 5}}),
+                         {"input": 40, "input_cached_tokens": 60, "output": 5})
 
 
 class LawTests(unittest.TestCase):

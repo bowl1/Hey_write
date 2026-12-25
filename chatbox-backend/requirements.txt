@@ -15,3 +15,4 @@ opencv-python-headless
 pillow>=11
 pillow-heif>=1.0,<2
 pypdfium2>=5,<6
+langfuse>=4.17,<5
