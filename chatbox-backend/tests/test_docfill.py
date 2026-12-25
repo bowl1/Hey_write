@@ -1,6 +1,7 @@
 import io
 import json
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -522,17 +523,24 @@ class RateTests(unittest.TestCase):
     def reply(self, status, **options):
         return httpx.Response(status, request=httpx.Request("GET", "https://api.riksbank.se"), **options)
 
-    def test_danish_rates_are_given_per_unit(self):
-        text = "\ufeffVALUTA;KURTYP;TID;INDHOLD\nEuro;Rates;2026M12D01;747.4000\nEuro;Rates;2026M12D02;747.3400\n"
-        with patch("docfill.web.httpx.get", return_value=self.reply(200, text=text)) as get:
+    def test_danish_rates_come_from_the_european_central_bank(self):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            archive.writestr("eurofxref-hist.csv", "Date,USD,JPY,DKK,SEK,RUB,\n2026-12-02,1.1,185,7.4734,11.2,N/A,\n"
+                                                   "2026-12-01,1.1,186.5,7.4737,11.196,N/A,\n2025-12-31,1.1,180,7.46,11,N/A,\n")
+        with patch("docfill.web.httpx.get", return_value=self.reply(200, content=data.getvalue())):
             rate = web.exchange_rate("W1", "EUR", "DKK", "2026-12-01")
-            self.assertEqual(rate.blocks[0].text, "1 EUR = 7.4740 DKK on 2026-12-01")
-            self.assertIn("Tid=2026M12D01", rate.url)
+            self.assertEqual(rate.blocks[0].text, "1 EUR = 7.4737 DKK on 2026-12-01")
+            self.assertTrue(web.is_rate(rate.url) and web.is_official(rate.url))
+            self.assertIn("1 SEK = 0.6675 DKK", web.exchange_rate("W2", "SEK", "DKK", "2026-12-01").blocks[0].text)
+            self.assertIn("1 JPY = 0.040073 DKK", web.exchange_rate("W3", "JPY", "DKK", "2026-12-01").blocks[0].text)
             with self.assertRaisesRegex(web.FetchError, "last rate before it is from 2026-12-02"):
-                web.exchange_rate("W2", "EUR", "DKK", "2026-12-05")
+                web.exchange_rate("W4", "EUR", "DKK", "2026-12-05")
+            for currency in ("RUB", "XXX"):
+                with self.assertRaisesRegex(web.FetchError, "has no"):
+                    web.exchange_rate("W5", currency, "DKK", "2026-12-01")
             with self.assertRaisesRegex(web.FetchError, "only available to"):
-                web.exchange_rate("W3", "EUR", "NOK", "2026-12-01")
-        self.assertEqual(get.call_count, 1)
+                web.exchange_rate("W6", "EUR", "NOK", "2026-12-01")
 
     def test_one_request_serves_every_date_and_a_busy_service_is_retried(self):
         replies = [self.reply(429, headers={"retry-after": "7"}), self.reply(200, json=self.ROWS)]

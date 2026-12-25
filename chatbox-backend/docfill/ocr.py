@@ -11,7 +11,7 @@ import threading
 from dataclasses import dataclass
 from statistics import median
 
-MAX_SIDE = 2400
+MAX_SIDE = 1600  # still reads 6-point print on an A4 scan; larger pictures exhaust a 1 GB server
 MAX_PIXELS = 60_000_000
 _lock = threading.Lock()
 _engine = None

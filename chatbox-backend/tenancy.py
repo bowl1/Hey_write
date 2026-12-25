@@ -67,7 +67,7 @@ async def authenticate(authorization: str | None) -> AuthenticatedUser:
     if not token:
         raise HTTPException(401, "Invalid access token")
     base_url = os.getenv("SUPABASE_URL", "").rstrip("/")
-    key = os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("SUPABASE_ANON_KEY")
+    key = os.getenv("SUPABASE_PUBLISHABLE_KEY")
     if not base_url or not key:
         raise HTTPException(503, "Supabase authentication is not configured")
     try:

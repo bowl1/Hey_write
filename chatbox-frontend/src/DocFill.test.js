@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TextDecoder, TextEncoder } from "util";
 import DocFill, { highlight } from "./DocFill";
 
@@ -143,6 +143,22 @@ test("a run that stops early is reported instead of looking finished", async () 
   render(<DocFill />);
   fireEvent.click(await screen.findByRole("button", { name: "Try this example" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("connection was lost");
+});
+
+test("a connection that goes silent is reported", async () => {
+  mockServer();
+  const normal = global.fetch;
+  global.fetch = jest.fn(async url => (url.endsWith("/fill/run")
+    ? { ok: true, body: { getReader: () => ({ read: () => new Promise(() => {}) }) } } : normal(url)));
+  render(<DocFill />);
+  const button = await screen.findByRole("button", { name: "Try this example" });
+  jest.useFakeTimers();
+  try {
+    fireEvent.click(button);
+    await act(async () => {});
+    await act(async () => { jest.advanceTimersByTime(100_000); });
+    expect(screen.getByText(/connection was lost/)).toBeInTheDocument();
+  } finally { jest.useRealTimers(); }
 });
 
 test("highlighting tolerates spacing and falls back to plain text", () => {

@@ -3,6 +3,9 @@ FROM python:3.10-slim
 # 设置工作目录
 WORKDIR /app
 
+# Return memory to the system between runs
+ENV MALLOC_ARENA_MAX=2
+
 # 拷贝依赖文件并安装
 COPY requirements.txt .
 

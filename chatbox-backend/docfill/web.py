@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import ipaddress
 import re
 import socket
 import threading
 import time
+import zipfile
 from datetime import date
 from decimal import Decimal
 from urllib.parse import urljoin, urlsplit
@@ -164,7 +167,10 @@ def _add_text(document: Document, text: str) -> None:
 
 
 # The central banks that publish official rates, by the currency they convert to.
-BANKS = {"SEK": "Sveriges Riksbank", "DKK": "Danmarks Nationalbank"}
+# Kroner rates come from the ECB: Danmarks Nationalbank's archive has the same ones but cannot be reached from Azure.
+BANKS = {"SEK": "Sveriges Riksbank", "DKK": "European Central Bank"}
+ECB_HISTORY = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip"
+ECB_PAGE = "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/eurofxref-graph-"
 _rates: dict[tuple[str, str, str], tuple[str, dict[str, str]]] = {}  # (home, currency, year): when fetched, rate per day
 _rates_lock = threading.Lock()
 
@@ -172,8 +178,7 @@ _rates_lock = threading.Lock()
 def _rate_url(home: str, currency: str, start: str, end: str) -> str:
     if home == "SEK":
         return f"https://api.riksbank.se/swea/v1/Observations/SEK{currency}PMI/{start}/{end}"
-    day = f"{start[:4]}*" if start != end else "{}M{}D{}".format(*start.split("-"))
-    return f"https://api.statbank.dk/v1/data/DNVALD/CSV?VALUTA={currency}&KURTYP=KBH&Tid={day}&lang=en"
+    return ECB_HISTORY if start != end else f"{ECB_PAGE}{(home if currency == 'EUR' else currency).lower()}.en.html"
 
 
 def _four_decimals(rate: Decimal) -> str:
@@ -181,14 +186,21 @@ def _four_decimals(rate: Decimal) -> str:
     return f"{max(rate.normalize(), rate.quantize(Decimal('0.0001')), key=lambda r: -r.as_tuple().exponent):f}"
 
 
-def _read_rates(home: str, response: httpx.Response) -> dict[str, str]:
+def _read_rates(home: str, currency: str, year: str, response: httpx.Response) -> dict[str, str]:
     if home == "SEK":
         return {row["date"]: _four_decimals(Decimal(str(row["value"]))) for row in response.json()}
-    rows = re.findall(r";(\d{4})M(\d\d)D(\d\d);([\d.]+)\s*$", response.text, re.M)
-    if not rows and "INDHOLD" not in response.text:
+    # One file holds every day since 1999, as units of each currency per euro.
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        rows = list(csv.DictReader(io.StringIO(archive.read(archive.namelist()[0]).decode())))
+    if not rows or home not in rows[0]:
         raise ValueError("Unexpected reply")
-    # Danish rates are published per 100 units.
-    return {f"{y}-{m}-{d}": _four_decimals(Decimal(value) / 100) for y, m, d, value in rows if Decimal(value)}
+    rates = {}
+    for row in rows:
+        per_euro = "1" if currency == "EUR" else row.get(currency) or "N/A"
+        if row["Date"].startswith(year) and "N/A" not in (per_euro, row[home]):
+            rate = Decimal(row[home]) / Decimal(per_euro)
+            rates[row["Date"]] = f"{rate:.4f}" if rate >= Decimal("0.1") else f"{rate:.6f}"
+    return rates
 
 
 def _year_of_rates(home: str, currency: str, day: str) -> dict[str, str]:
@@ -209,17 +221,19 @@ def _year_of_rates(home: str, currency: str, day: str) -> dict[str, str]:
                 if response.status_code in {204, 400, 404}:
                     raise FetchError(f"{bank} has no {currency} rates for {year}")
                 response.raise_for_status()
-                rates = _read_rates(home, response)
-            except (httpx.HTTPError, ValueError) as exc:
+                rates = _read_rates(home, currency, year, response)
+            except (httpx.HTTPError, ValueError, zipfile.BadZipFile) as exc:
                 raise FetchError(f"The rate service of {bank} is busy or unavailable. The rate may exist; "
                                  "say that it could not be looked up.") from exc
+            if not rates:
+                raise FetchError(f"{bank} has no {currency} rates for {year}")
             _rates[home, currency, year] = today, rates
             return rates
         raise FetchError(f"The rate service of {bank} is busy")
 
 
 def is_rate(url: str | None) -> bool:
-    return (urlsplit(url or "").hostname or "") in {"api.riksbank.se", "api.statbank.dk"}
+    return (url or "").startswith(("https://api.riksbank.se/", ECB_PAGE))
 
 
 def exchange_rate(doc_id: str, currency: str, home: str, day: str) -> Document:

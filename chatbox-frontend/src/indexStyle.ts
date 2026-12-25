@@ -19,11 +19,6 @@ const GlobalStyle = createGlobalStyle`
     min-height: 100vh;
   }
 
-  code {
-    font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
-    font-size: 0.875rem;
-  }
-
   @media (max-width: 768px) {
     html {
       font-size: 87.5%;

@@ -35,7 +35,6 @@ yarn-error.log*
 # python
 .venv/
 venv/
-chroma_db/
 # Private database backups and migration credentials
 .local-backups/
 
@@ -45,3 +44,7 @@ chroma_db/
 
 # Partial evaluation runs
 chatbox-backend/tests/evals/reports/docfill-partial.*
+
+# Personal Claude Code files
+/.claude/settings.local.json
+/.claude/worktrees/

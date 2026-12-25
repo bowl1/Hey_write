@@ -6,6 +6,8 @@ import {
   StartGrid, TopBar, UploadForm, Workspace, type Tone,
 } from "./docfill-style";
 
+const MAX_SILENCE_MS = 100_000;
+
 const BASE_URL = process.env.NODE_ENV === "development" ? process.env.REACT_APP_API_URL || "http://localhost:8000" : "/api";
 const FILE_TYPES = ".jpg,.jpeg,.png,.heic,.webp,.pdf,.docx,.xlsx,.eml,.txt";
 const PHOTO = /\.(jpe?g|png|heic|webp)$/i;
@@ -292,6 +294,7 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
   }
 
   async function start(next: Request) {
+    const lost = "The connection was lost before everything was filled in. Please try again.";
     reset();
     const current = new AbortController();
     controller.current = current;
@@ -306,7 +309,12 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
       let buffer = "";
       let finished = false;
       for (;;) {
-        const { done, value } = await reader.read();
+        // The server reports every few seconds. A proxy can keep a dead connection open, so silence also counts as lost.
+        let timer = 0;
+        const silence = new Promise<never>((_, reject) => {
+          timer = window.setTimeout(() => reject(new Error(lost)), MAX_SILENCE_MS);
+        });
+        const { done, value } = await Promise.race([reader.read(), silence]).finally(() => window.clearTimeout(timer));
         buffer += decoder.decode(value, { stream: !done });
         const lines = buffer.split("\n");
         buffer = lines.pop() || "";
@@ -317,10 +325,11 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
         }
         if (done) break;
       }
-      if (!finished) setError("The connection was lost before everything was filled in. Please try again.");
+      if (!finished) setError(lost);
     } catch (problem) {
       if (current.signal.aborted) return;
       setError(messageOf(problem));
+      current.abort();
     }
     if (controller.current === current) setRunning(false);
   }
