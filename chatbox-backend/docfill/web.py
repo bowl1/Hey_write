@@ -20,20 +20,27 @@ from .denmark import act_number, open_act
 from .documents import Document, html_to_text, split_lines
 
 MAX_PAGE_BYTES = 5 * 1024 * 1024
-HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; HeyWrite/1.0)", "Accept-Language": "da,sv,en;q=0.8"}
+HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; HeyWrite/1.0)", "Accept-Language": "en,*;q=0.8"}
 
-# Legal answers may only be marked verified when they come from these publishers.
-OFFICIAL_DOMAINS = {
-    "Denmark": (
-        "retsinformation.dk", "lovtidende.dk", "ft.dk", "borger.dk", "domstol.dk", "forbrug.dk", "sm.dk", "skat.dk",
-        "nationalbanken.dk", "statbank.dk", "dst.dk",
-    ),
-    "Sweden": (
-        "riksdagen.se", "regeringen.se", "government.se", "lagrummet.se", "domstol.se", "konsumentverket.se",
-        "hallakonsument.se", "boverket.se", "skatteverket.se", "riksbank.se", "arn.se",
-    ),
-    "EU": ("europa.eu",),
+# Endings that a country keeps for its public bodies, such as gov.uk or go.jp. Only these countries reserve them: anyone
+# can register go.it, so the ending alone proves nothing.
+_RESERVED = {
+    "gov": "ae al am ao au az ba bb bd bg bh bn br bs bt by cn co cy cz dz eg et fj ge gh gr hk hr ie il in iq it jm jo kh kw kz la "
+           "lb lk lv ly ma me mk mm mo mt mu mv mw my mz na ng np om pg ph pk pl pt qa ro rs ru rw sa sc sg si sk sy tn tr tt tw ua "
+           "uk vn za zm zw",
+    "gob": "ar bo cl do ec es gt hn mx ni pa pe sv ve", "gub": "uy", "gouv": "bj ci cm fr ml ne sn tg", "govt": "nz",
+    "gv": "at", "gc": "ca", "go": "cr id jp ke kr th tz ug", "admin": "ch",
 }
+# Official sites that no ending gives away. A site missing here is not lost: a second website can still confirm it.
+_OFFICIAL_SITES = set("""europa.eu un.org worldbank.org imf.org oecd.org canada.ca gouv.qc.ca bund.de gesetze-im-internet.de
+    bundesbank.de service-public.fr boe.es normattiva.it gazzettaufficiale.it bancaditalia.it overheid.nl rijksoverheid.nl
+    belgium.be fgov.be irishstatutebook.ie citizensinformation.ie luxembourg.lu public.lu eesti.ee riigiteataja.ee lrv.lt
+    regjeringen.no lovdata.no norge.no norges-bank.no skatteetaten.no finlex.fi suomi.fi vero.fi island.is althingi.is
+    bankofengland.co.uk nhs.uk bankofcanada.ca federalreserve.gov
+    retsinformation.dk lovtidende.dk ft.dk borger.dk domstol.dk forbrug.dk sm.dk skat.dk nationalbanken.dk statbank.dk dst.dk
+    riksdagen.se regeringen.se government.se lagrummet.se domstol.se konsumentverket.se hallakonsument.se boverket.se
+    skatteverket.se riksbank.se arn.se""".split())
+_SHARED_ENDINGS = {"co", "com", "org", "net", "ac", "edu", "or", "ne", "nom", *_RESERVED}
 
 
 class FetchError(RuntimeError):
@@ -41,9 +48,19 @@ class FetchError(RuntimeError):
 
 
 def is_official(url: str) -> bool:
-    host = (urlsplit(url).hostname or "").lower()
-    return any(host == domain or host.endswith("." + domain)
-               for domains in OFFICIAL_DOMAINS.values() for domain in domains)
+    """Whether a page belongs to a public body, anywhere in the world. Decided by its address, never by the model."""
+    labels = (urlsplit(url).hostname or "").lower().split(".")
+    if labels[-1] in {"gov", "int", "mil"}:  # not open to the public
+        return True
+    if len(labels) > 1 and labels[-1] in _RESERVED.get(labels[-2], "").split():
+        return True
+    return any(".".join(labels[i:]) in _OFFICIAL_SITES for i in range(len(labels)))
+
+
+def site(url: str) -> str:
+    """The website a page belongs to: shop.example.co.uk and www.example.co.uk are both example.co.uk."""
+    labels = (urlsplit(url).hostname or "").lower().split(".")
+    return ".".join(labels[-3 if len(labels) > 2 and len(labels[-1]) == 2 and labels[-2] in _SHARED_ENDINGS else -2:])
 
 
 def assert_public(url: str) -> None:
@@ -108,7 +125,9 @@ def open_page(doc_id: str, url: str) -> Document:
             raise FetchError("PDF could not be read") from exc
     elif "html" in content_type:
         from bs4 import BeautifulSoup
-        html = body.decode("utf-8", errors="replace")
+        from bs4.dammit import UnicodeDammit
+        stated = re.search(r"charset=[\"']?([\w-]+)", content_type)
+        html = UnicodeDammit(body, [stated[1]] if stated else ["utf-8"]).unicode_markup or body.decode("utf-8", errors="replace")
         title = BeautifulSoup(html, "html.parser").title
         if title and title.get_text(strip=True):
             document.name = title.get_text(" ", strip=True)[:120]
@@ -133,11 +152,16 @@ def open_law(doc_id: str, number: str) -> Document:
         return open_page(doc_id, "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/"
                                  f"lag_sfs-{match[1]}-{match[2]}/")
     if not (danish := act_number(number)):
-        raise FetchError("Use a number such as 1970:994 for a Swedish law or 2022/341 for a Danish one")
+        raise FetchError("This only opens Swedish laws, such as 1970:994, and Danish ones, such as 2022/341. "
+                         "For any other country, search the web and open the official text")
     try:
         return open_act(doc_id, danish, date.today().isoformat())
     except httpx.HTTPError as exc:
         raise FetchError("The law could not be opened") from exc
+
+
+_SECTION = re.compile(r"(§+\s?\d+(?:\s?[a-z]\b)?|(?:section|sec\.|article|art\.|artikel|artículo|articolo|artigo)\s\d+[\w.-]*|"
+                      r"第[\d〇零一二三四五六七八九十百千]+条)", re.I)
 
 
 def _add_text(document: Document, text: str) -> None:
@@ -162,17 +186,23 @@ def _add_text(document: Document, text: str) -> None:
             chapter, section = heading.group(1), ""
         elif start := re.match(r"(\d+(?:\s?[a-z])?\s?§)", chunk):
             section, any_section = start.group(1), True
+        elif start := _SECTION.match(chunk):  # "§ 535", "Section 21", "Article 5", "第五条"
+            chapter, section, any_section = "", start.group(1), True
         is_heading = not start and not chunk.endswith((".", ",", ":", "eller", "och")) and len(chunk) < 120
         document.add(chunk, " ".join(filter(None, [chapter, "" if is_heading else section])) or "Web page")
 
 
-# The central banks that publish official rates, by the currency they convert to.
-# Kroner rates come from the ECB: Danmarks Nationalbank's archive has the same ones but cannot be reached from Azure.
-BANKS = {"SEK": "Sveriges Riksbank", "DKK": "European Central Bank"}
+# The European Central Bank publishes about thirty currencies per euro, so any pair of them can be worked out.
+# For Swedish kronor the Riksbank has more currencies. Any other currency is looked up with a web search.
+ECB = "European Central Bank"
 ECB_HISTORY = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip"
 ECB_PAGE = "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/eurofxref-graph-"
 _rates: dict[tuple[str, str, str], tuple[str, dict[str, str]]] = {}  # (home, currency, year): when fetched, rate per day
 _rates_lock = threading.Lock()
+
+
+def _bank(home: str) -> str:
+    return "Sveriges Riksbank" if home == "SEK" else ECB
 
 
 def _rate_url(home: str, currency: str, start: str, end: str) -> str:
@@ -192,20 +222,21 @@ def _read_rates(home: str, currency: str, year: str, response: httpx.Response) -
     # One file holds every day since 1999, as units of each currency per euro.
     with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
         rows = list(csv.DictReader(io.StringIO(archive.read(archive.namelist()[0]).decode())))
-    if not rows or home not in rows[0]:
+    if not rows or "USD" not in rows[0]:
         raise ValueError("Unexpected reply")
     rates = {}
     for row in rows:
         per_euro = "1" if currency == "EUR" else row.get(currency) or "N/A"
-        if row["Date"].startswith(year) and "N/A" not in (per_euro, row[home]):
-            rate = Decimal(row[home]) / Decimal(per_euro)
+        home_per_euro = "1" if home == "EUR" else row.get(home) or "N/A"
+        if row["Date"].startswith(year) and "N/A" not in (per_euro, home_per_euro):
+            rate = Decimal(home_per_euro) / Decimal(per_euro)
             rates[row["Date"]] = f"{rate:.4f}" if rate >= Decimal("0.1") else f"{rate:.6f}"
     return rates
 
 
 def _year_of_rates(home: str, currency: str, day: str) -> dict[str, str]:
     """All rates of one year in one request: the banks allow few requests, and past rates never change."""
-    year, today, bank = day[:4], date.today().isoformat(), BANKS[home]
+    year, today, bank = day[:4], date.today().isoformat(), _bank(home)
     with _rates_lock:
         fetched, rates = _rates.get((home, currency, year), ("", {}))
         if day in rates or fetched > day:
@@ -219,14 +250,14 @@ def _year_of_rates(home: str, currency: str, day: str) -> dict[str, str]:
                     time.sleep(min(int(wait) if wait.isdigit() else 20, 45) + 1)
                     continue
                 if response.status_code in {204, 400, 404}:
-                    raise FetchError(f"{bank} has no {currency} rates for {year}")
+                    raise FetchError(f"{bank} has no rates from {currency} to {home} for {year}. Search the web for it.")
                 response.raise_for_status()
                 rates = _read_rates(home, currency, year, response)
             except (httpx.HTTPError, ValueError, zipfile.BadZipFile) as exc:
                 raise FetchError(f"The rate service of {bank} is busy or unavailable. The rate may exist; "
                                  "say that it could not be looked up.") from exc
             if not rates:
-                raise FetchError(f"{bank} has no {currency} rates for {year}")
+                raise FetchError(f"{bank} has no rates from {currency} to {home} for {year}. Search the web for it.")
             _rates[home, currency, year] = today, rates
             return rates
         raise FetchError(f"The rate service of {bank} is busy")
@@ -237,12 +268,10 @@ def is_rate(url: str | None) -> bool:
 
 
 def exchange_rate(doc_id: str, currency: str, home: str, day: str) -> Document:
-    """The central bank's published rate, from its open API."""
+    """A central bank's published rate, from its open data."""
     currency, home = currency.strip().upper(), home.strip().upper()
-    if home not in BANKS:
-        raise FetchError(f"Rates are only available to {' or '.join(BANKS)}")
-    if not re.fullmatch(r"[A-Z]{3}", currency) or currency == home:
-        raise FetchError("Use a three-letter foreign currency code")
+    if not all(re.fullmatch(r"[A-Z]{3}", code) for code in (currency, home)) or currency == home:
+        raise FetchError("Use two different three-letter currency codes")
     try:
         date.fromisoformat(day)
     except ValueError as exc:
@@ -252,9 +281,9 @@ def exchange_rate(doc_id: str, currency: str, home: str, day: str) -> Document:
     rates = _year_of_rates(home, currency, day)
     if day not in rates:
         earlier = max((d for d in rates if d < day), default=None)
-        raise FetchError(f"{BANKS[home]} published no {currency} rate for {day}; it may be a weekend or holiday."
+        raise FetchError(f"{_bank(home)} published no {currency} rate for {day}; it may be a weekend or holiday."
                          + (f" The last rate before it is from {earlier}." if earlier else ""))
-    document = Document(doc_id, f"{BANKS[home]} exchange rates", "web", url=_rate_url(home, currency, day, day),
+    document = Document(doc_id, f"{_bank(home)} exchange rates", "web", url=_rate_url(home, currency, day, day),
                         official=True, retrieved_on=date.today().isoformat())
     document.add(f"1 {currency} = {rates[day]} {home} on {day}", f"{currency} to {home}")
     return document

@@ -64,18 +64,18 @@ class DocfillEvalTests(unittest.TestCase):
                          ([1, 3], [1, 2], [1, 1]))
 
     def test_single_prompt_scores_answers_and_refuses_an_unreadable_reply(self):
-        case = next(c for c in DATA["cases"] if c["id"] == "school-trip")
+        case = next(c for c in DATA["cases"] if c["id"] == "dinner-plan")
         template, documents = ev.load_case(case)
         ids = ev.slot_ids(template)
-        reply = submit([{"slot_id": ids["Details / Fee in SEK"], "status": "filled", "value": "150",
-                         "evidence": [{"source_id": "D1-4", "quote": "pays SEK 150"}]}])
+        reply = submit([{"slot_id": ids["Chicken breast / Amount to buy"], "status": "filled", "value": "1000 g",
+                         "evidence": [{"source_id": "D1-7", "quote": "chicken breast, 1000 g"}]}])
 
         class Model:
             def chat(self, *args, **kwargs):
                 return reply
         rows = {r["slot"]: r["grade"] for r in ev.score(case, template, ev.run_single(Model(), template, documents))}
-        self.assertEqual(rows["Details / Fee in SEK"], "wrong")
-        self.assertEqual(rows["Details / Emergency phone"], "correct")
+        self.assertEqual(rows["Chicken breast / Amount to buy"], "wrong")
+        self.assertEqual(rows["Details / Budget"], "correct")
         reply = {"role": "assistant", "content": "Sorry"}
         with self.assertRaises(ev.ModelError):
             ev.run_single(Model(), template, documents)

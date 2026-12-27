@@ -11,18 +11,12 @@ const GlobalStyle = createGlobalStyle`
 
   body {
     margin: 0;
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     font-size: 1rem;
-    background-color: #f5f0e8;
+    background-color: #f2f5fa;
     min-height: 100vh;
-  }
-
-  @media (max-width: 768px) {
-    html {
-      font-size: 87.5%;
-    }
   }
 `;
 

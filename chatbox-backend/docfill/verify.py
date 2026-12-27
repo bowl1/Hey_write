@@ -12,10 +12,17 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from .documents import Block, Document
 
 MONTHS = {name: number for number, names in enumerate([
-    ("january", "jan", "januari", "januar"), ("february", "feb", "februari", "februar"), ("march", "mar", "mars", "marts"),
-    ("april", "apr"), ("may", "maj"), ("june", "jun", "juni"), ("july", "jul", "juli"),
-    ("august", "aug", "augusti"), ("september", "sep", "sept"), ("october", "oct", "oktober", "okt"),
-    ("november", "nov"), ("december", "dec"),
+    ("january", "jan", "januari", "januar", "janvier", "enero", "gennaio", "janeiro", "styczeń", "stycznia"),
+    ("february", "feb", "februari", "februar", "février", "febrero", "febbraio", "fevereiro", "lutego"),
+    ("march", "mar", "mars", "marts", "märz", "maart", "marzo", "março", "marca"),
+    ("april", "apr", "avril", "abril", "aprile", "kwietnia"), ("may", "maj", "mai", "mei", "mayo", "maggio", "maio", "maja"),
+    ("june", "jun", "juni", "juin", "junio", "giugno", "junho", "czerwca"),
+    ("july", "jul", "juli", "juillet", "julio", "luglio", "julho", "lipca"),
+    ("august", "aug", "augusti", "augustus", "août", "agosto", "sierpnia"),
+    ("september", "sep", "sept", "septembre", "septiembre", "settembre", "setembro", "września"),
+    ("october", "oct", "oktober", "okt", "octobre", "octubre", "ottobre", "outubro", "października"),
+    ("november", "nov", "novembre", "noviembre", "novembro", "listopada"),
+    ("december", "dec", "dezember", "dez", "desember", "des", "décembre", "diciembre", "dicembre", "dezembro", "grudnia"),
 ], 1) for name in names}
 NUMBER_WORDS = {word: number for number, words in enumerate([
     ("one", "en", "ett"), ("two", "två"), ("three", "tre"), ("four", "fyra"), ("five", "fem"), ("six", "sex", "seks"),
@@ -30,12 +37,18 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+# Scripts that do not put spaces between words, so a quote may start or end inside a run of letters:
+# Thai, Lao, Burmese, Khmer, kana, Chinese characters and Korean (whose particles are attached).
+_UNSPACED = re.compile(r"[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
+
+
 def quote_in(quote: str, block: Block) -> bool:
     wanted = normalize(quote).strip(' ."\'')
-    if not wanted or (len(wanted) < 3 and not any(c.isdigit() for c in wanted)):
+    if not wanted or (len(wanted) < 3 and not any(c.isdigit() or _UNSPACED.match(c) for c in wanted)):
         return False
-    found = re.search(r"(?<!\w)" + re.escape(wanted) + r"(?!\w)", normalize(block.text))
-    return found is not None
+    before = "" if _UNSPACED.match(wanted[0]) else r"(?<!\w)"
+    after = "" if _UNSPACED.match(wanted[-1]) else r"(?!\w)"
+    return re.search(before + re.escape(wanted) + after, normalize(block.text)) is not None
 
 
 def _valid(year: int, month: int, day: int) -> str | None:
@@ -65,8 +78,10 @@ def dates(text: str) -> tuple[set[str], str]:
     text = re.sub(r"\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})\b",
                   take(lambda m: _valid(int(m[3]), int(m[2]), int(m[1])),
                        lambda m: _valid(int(m[3]), int(m[1]), int(m[2]))), text)
+    text = re.sub(r"(\d{4})\s?[年년]\s?(\d{1,2})\s?[月월]\s?(\d{1,2})\s?[日일]",
+                  take(lambda m: _valid(int(m[1]), int(m[2]), int(m[3]))), text)
     names = "|".join(sorted(MONTHS, key=len, reverse=True))
-    text = re.sub(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\.? ({names})\.?,? (\d{{4}})\b",
+    text = re.sub(rf"\b(\d{{1,2}})(?:st|nd|rd|th|er|º)?\.? (?:de )?({names})\.?,? (?:de )?(\d{{4}})\b",
                   take(lambda m: _valid(int(m[3]), MONTHS[m[2]], int(m[1]))), text)
     text = re.sub(rf"\b({names})\.? (\d{{1,2}})(?:st|nd|rd|th)?,? (\d{{4}})\b",
                   take(lambda m: _valid(int(m[3]), MONTHS[m[1]], int(m[2]))), text)
@@ -78,7 +93,7 @@ def to_decimal(raw: str) -> Decimal | None:
     if "," in raw and "." in raw:
         decimal_mark = "," if raw.rfind(",") > raw.rfind(".") else "."
         raw = raw.replace("." if decimal_mark == "," else ",", "").replace(",", ".")
-    elif re.fullmatch(r"\d{1,3}(,\d{3})+", raw):
+    elif re.fullmatch(r"\d{1,3}(,\d{2,3})*,\d{3}", raw):  # also Indian grouping, as in 1,50,000
         raw = raw.replace(",", "")
     elif raw.count(".") > 1:
         raw = raw.replace(".", "")
@@ -92,7 +107,7 @@ def to_decimal(raw: str) -> Decimal | None:
 
 def _thousands(text: str) -> str:
     """Read "9.500 kr." as 9500. Without a currency, "9.500" stays 9.5."""
-    money = r"kr\b|dkk\b|sek\b|nok\b|eur\b|€"
+    money = r"kr\b|dkk\b|sek\b|nok\b|isk\b|eur\b|€|try\b|₺|brl\b|r\$|idr\b|rp\b|vnd\b|₫|clp\b|cop\b|ars\b"
     amount = r"([1-9]\d{0,2})\.(\d{3})"
     text = re.sub(rf"(?<![\d.,]){amount}(?=\s?(?:{money}|,-|,\d\d\b))", r"\1\2", text, flags=re.I)
     return re.sub(rf"(\b(?:{money})\.?\s?){amount}(?![\d.])", r"\1\2\3", text, flags=re.I)
@@ -113,6 +128,8 @@ def unsupported_figures(value: str, support: list[str]) -> list[str]:
     known_numbers |= {Decimal(day[:4]) for day in known_dates}  # "after 31 December 1991" also proves the year
     known_numbers |= {Decimal(n.replace(".", "")) for text in support
                       for n in re.findall(r"(?<![\d.,])[1-9]\d{0,2}\.\d{3}(?![\d.]|,\d)", dates(text)[1])}
+    for text in support:  # "2:30 pm" also proves 14:30
+        known_numbers |= {Decimal(int(h) % 12 + 12) for h in re.findall(r"(?<!\d)(1[0-2]|[1-9])(?:[:.]\d\d)?\s?p\.?m\b", normalize(text))}
     # Only digits need proof here; number words are a reading aid for the sources.
     value_dates, rest = dates(re.sub(r"(?<!\S)\(\d\)(?=\s)", " ", value))  # "(1) ... (2) ..." is list numbering
     rest = _thousands(rest)

@@ -6,7 +6,7 @@ Three systems get the same files:
   checked  the full product: agent, code checks, judge and one retry
 
     python tests/evals/run_docfill_eval.py                      # everything
-    python tests/evals/run_docfill_eval.py --case school-trip --system checked
+    python tests/evals/run_docfill_eval.py --case dinner-plan --system checked
     python tests/evals/run_docfill_eval.py --judge-only
 
 Calls the paid DeepSeek and OpenAI APIs. Scoring uses hand-written labels and code, not a model.
@@ -15,7 +15,6 @@ Calls the paid DeepSeek and OpenAI APIs. Scoring uses hand-written labels and co
 from __future__ import annotations
 
 import argparse
-import io
 import json
 import re
 import sys
@@ -93,16 +92,8 @@ def load_case(case: dict):
         template = parse_template(item["template"], (folder / item["template"]).read_bytes())
         files = [(name, (folder / name).read_bytes()) for name in item["files"]]
     else:
-        if "template" in case:
-            path = next(p for p in (HERE / "files" / case["template"], SAMPLES / case["template"]) if p.exists())
-            template = parse_template(path.name, path.read_bytes())
-        else:
-            from docx import Document
-            doc, data = Document(), io.BytesIO()
-            for line in case["template_lines"]:
-                doc.add_paragraph(line)
-            doc.save(data)
-            template = parse_template("form.docx", data.getvalue())
+        path = next(p for p in (HERE / "files" / case["template"], SAMPLES / case["template"]) if p.exists())
+        template = parse_template(path.name, path.read_bytes())
         files = [(name, text.encode()) for name, text in case["files"].items()]
     return template, [parse_document(f"D{i}", *file) for i, file in enumerate(files, 1)]
 

@@ -101,7 +101,7 @@ test("the page shows which law was used and why, or that none could be confirmed
   mockServer([events[0], { type: "law", laws: [], problem: "No law was found in time." }, ...events.slice(1)]);
   fireEvent.click(screen.getByRole("button", { name: "Start over" }));
   fireEvent.click(await screen.findByRole("button", { name: "Try this example" }));
-  expect(await screen.findByText(/No law was found in time/)).toBeInTheDocument();
+  expect(await screen.findByText(/not proven which law applies/)).toBeInTheDocument();
 });
 
 test("example files open in a preview, and close again", async () => {

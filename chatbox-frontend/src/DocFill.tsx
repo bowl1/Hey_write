@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "./supabase";
 import type { Account } from "./Auth";
 import {
-  Activity, Alert, Badge, Button, Cell, Evidence, Example, ExportBox, Intro, LawBox, Page, PhotoCrop, PreviewDialog, ResultHead, SavedList, Sheet, Source,
-  StartGrid, TopBar, UploadForm, Workspace, type Tone,
+  Activity, Alert, BackButton, Badge, Button, Cell, Choice, Demo, DropBox, Evidence, Example, ExportBox, Intro, LawBox, Meter, Page, PhotoCrop,
+  PreviewDialog, Reading, ResultHead, SavedList, Sheet, Source, StartGrid, TopBar, UploadForm, Workspace, type Tone,
 } from "./docfill-style";
 
 const MAX_SILENCE_MS = 100_000;
@@ -38,10 +38,19 @@ type Props = {
 type Request = { sampleId?: string; template?: File; files?: File[] };
 
 const LABELS: Record<Tone, string> = {
-  verified: "Verified", analysis: "AI analysis", unofficial: "Unofficial source", conflict: "Sources disagree",
+  verified: "Verified", analysis: "AI analysis", unofficial: "Check the website", conflict: "Sources disagree",
   unverified: "Not verified", missing: "Not found", not_applicable: "Not needed", confirmed: "Confirmed by you",
   pending: "Working…",
 };
+const MEANINGS: [Tone, string][] = [
+  ["verified", "The exact words were found in your file, on an official page, or on two separate websites."],
+  ["analysis", "The AI compared the sources. Read it as advice, not as fact."],
+  ["unofficial", "Found on one website that is not official. Open it and see if you trust it."],
+  ["conflict", "Two of your files say different things. You choose."],
+  ["missing", "Nothing in your files answers this, so it stays blank."],
+];
+/** Where the total stands on the example receipt: four corners, then the size of the photo. */
+const DEMO = { sample: "trip-spending", file: "dinner-receipt.jpg", box: [257, 856, 891, 963, 883, 1015, 249, 904, 1200, 1600] };
 const NEEDS_USER: Tone[] = ["conflict", "unverified", "missing"];
 
 /** Mark the quoted words inside the source text, ignoring spacing and quote style. */
@@ -72,6 +81,34 @@ function requestBody(request: Request): FormData {
   return body;
 }
 
+const ICONS = {
+  check: "M3 8.5l3.2 3.2L13 4.8",
+  alert: "M8 3v6M8 12.2v.6",
+  blank: "M3.5 8h9",
+  spark: "M8 2.5v11M2.5 8h11M4.5 4.5l7 7M11.5 4.5l-7 7",
+  dot: "M8 7.9v.2",
+  file: "M4 1.8h5.2L12.5 5v9.2H4zM9 2v3.2h3.3",
+  sheet: "M2.5 3h11v10h-11zM2.5 6.4h11M2.5 9.7h11M6.4 3v10",
+  photo: "M2 3h12v10H2zM2.2 11.5l3.6-3.7 2.7 2.6 1.8-1.7 3.5 3.3M10.7 5.9v.1",
+  mail: "M2 3.5h12v9H2zM2.2 4l5.8 4.8L13.8 4",
+};
+const TONE_ICONS: Record<Tone, keyof typeof ICONS> = {
+  verified: "check", confirmed: "check", analysis: "spark", unofficial: "alert", conflict: "alert", unverified: "alert",
+  missing: "alert", not_applicable: "blank", pending: "dot",
+};
+
+function Icon({ name, size = 16 }: { name: keyof typeof ICONS; size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={size < 16 ? 2.2 : 1.4}
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>;
+}
+
+const FileIcon = ({ name }: { name: string }) =>
+  <Icon name={PHOTO.test(name) ? "photo" : /\.xlsx$/i.test(name) ? "sheet" : /\.eml$/i.test(name) ? "mail" : "file"} />;
+
+function Status({ tone, follows }: { tone: Tone; follows?: boolean }) {
+  return <Badge $tone={tone}><Icon name={TONE_ICONS[tone]} size={13} />{follows ? "Follows your choice" : LABELS[tone]}</Badge>;
+}
+
 /** Position of a slot inside its table: "t:0:3:2" for Word, "x:0:B9" for Excel. */
 function rowOf(slot: Slot): string {
   const parts = slot.ref.split(":");
@@ -84,7 +121,7 @@ function PhotoProof({ url, box, name }: { url: string; box: number[]; name: stri
   const corners = box.slice(0, 8);
   const [width, height] = box.slice(8);
   const ys = corners.filter((_, i) => i % 2);
-  const shown = Math.min(height, width * 0.6);
+  const shown = Math.min(height, width * 0.45);
   const top = Math.max(0, Math.min(height - shown, (Math.min(...ys) + Math.max(...ys) - shown) / 2));
   if (broken) return null; // some browsers cannot show HEIC photos
   return <PhotoCrop href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${name}`}
@@ -393,10 +430,10 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
   const cell = (slot: Slot) => {
     const tone = toneOf(slot.id);
     const value = valueOf(slot.id);
-    return <Cell type="button" $selected={selected === slot.id} aria-pressed={selected === slot.id}
+    return <Cell type="button" id={`cell-${slot.id}`} $tone={tone} $selected={selected === slot.id} aria-pressed={selected === slot.id}
       disabled={tone === "pending"} onClick={() => select(slot.id)}>
-      {value && <span>{value}</span>}
-      <Badge $tone={tone}>{waiting(slot.id) ? "Follows your choice" : LABELS[tone]}</Badge>
+      {value && <span style={/^[\d.,:-]+$/.test(value) ? { whiteSpace: "nowrap" } : undefined}>{value}</span>}
+      <Status tone={tone} follows={waiting(slot.id)} />
     </Cell>;
   };
 
@@ -407,8 +444,8 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
         if (savedId && !saving && !window.confirm("Leave without saving your changes?")) return;
         reset();
       }}>{userId ? "All forms" : "Start over"}</Button>}
-      {user ? <><span>{user.email}</span><Button type="button" onClick={onSignOut}>Sign out</Button></>
-        : <Button type="button" onClick={onSignIn}>Sign in</Button>}
+      {user ? <><span>{user.email}</span><Button $quiet type="button" onClick={onSignOut}>Sign out</Button></>
+        : <Button $quiet type="button" onClick={onSignIn}>Sign in</Button>}
     </nav>
   </TopBar>;
 
@@ -416,9 +453,16 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
     return <Page>
       {header}
       <Intro>
-        <h1>Fill in any form from your files, with proof for every answer</h1>
-        <p>Add a template and the documents that hold the answers. Each answer links to the exact words it came from.
-          Law and exchange rates are looked up online.</p>
+        <div>
+          <h1>Fill in any form from your files, with <mark>proof for every answer</mark></h1>
+          <p>Add a template and the documents that hold the answers. Each answer links to the exact words it came from.
+            When your files are not enough, the AI searches the web and checks what it finds.</p>
+        </div>
+        {samples.some(item => item.id === DEMO.sample) && <Demo>
+          <div><span>Dinner, amount in EUR</span><b>48.50</b></div>
+          <PhotoProof url={`${BASE_URL}/fill/samples/${DEMO.sample}/${DEMO.file}?inline=true`} box={DEMO.box} name={DEMO.file} />
+          <figcaption>An answer from the trip example, and the line on the receipt that proves it.</figcaption>
+        </Demo>}
       </Intro>
       {(error || accountError) && <Alert role="alert">{error || accountError}</Alert>}
       {saved.length > 0 && <SavedList aria-label="Saved forms">
@@ -435,35 +479,41 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
           <fieldset>
             <label htmlFor="template">Template</label>
             <small>Word or Excel. Leave table cells empty, or mark blanks with [Name] or ____.</small>
-            <input id="template" type="file" accept=".docx,.xlsx" onChange={e => setTemplate(e.target.files?.[0] || null)} />
+            <DropBox $filled={Boolean(template)}>
+              {template ? <><FileIcon name={template.name} /><span>{template.name}</span></>
+                : <><Icon name="file" /><span><b>Choose a template</b> or drop it here</span></>}
+              <input id="template" type="file" accept=".docx,.xlsx" onChange={e => setTemplate(e.target.files?.[0] || null)} />
+            </DropBox>
           </fieldset>
           <fieldset>
             <label htmlFor="files">Documents with the answers</label>
             <small>Photos, screenshots, scans, PDF, Word, Excel, email (.eml) or text. Up to 10 files, 10 MB each.</small>
-            <input id="files" type="file" multiple accept={FILE_TYPES} onChange={e => {
-              const added = Array.from(e.target.files || []);
-              setFiles(all => [...all, ...added].slice(0, 10));
-              e.target.value = "";
-            }} />
+            <DropBox>
+              <Icon name="photo" /><span><b>{files.length ? "Add more documents" : "Choose documents"}</b> or drop them here</span>
+              <input id="files" type="file" multiple accept={FILE_TYPES} onChange={e => {
+                const added = Array.from(e.target.files || []);
+                setFiles(all => [...all, ...added].slice(0, 10));
+                e.target.value = "";
+              }} />
+            </DropBox>
             {files.length > 0 && <ul>{files.map((file, index) => <li key={`${file.name}-${index}`}>
-              <span>{file.name}</span>
-              <button type="button" aria-label={`Remove ${file.name}`}
-                onClick={() => setFiles(all => all.filter((_, i) => i !== index))}>Remove</button>
+              <FileIcon name={file.name} /><span>{file.name}</span>
+              <Button $quiet type="button" aria-label={`Remove ${file.name}`}
+                onClick={() => setFiles(all => all.filter((_, i) => i !== index))}>Remove</Button>
             </li>)}</ul>}
           </fieldset>
           <Button $primary type="submit" disabled={!template || !files.length}>Fill in the template</Button>
-          <small style={{ margin: "1rem 0 0" }}>You do not need an account. Your files are not stored; if you
-            save a form, only the template and its answers with their quotes are kept. Photos are read on our server; the text
-            is sent to DeepSeek and OpenAI to find the answers.</small>
+          <small>You can fill in and download a form without an account. To save it and open it again later, you need to sign in.
+            Your files are not stored; a saved form keeps only the template and its answers with their quotes.</small>
         </UploadForm>
         <section>
           <h2>Or try an example</h2>
           {samples.map(item => <Example key={item.id}>
             <h3>{item.title}</h3>
             <p>{item.description}</p>
-            <ul>{[item.template, ...item.files].map(file => <li key={file}>
+            <ul aria-label="The template, then its files">{[item.template, ...item.files].map(file => <li key={file}>
               <button type="button" onClick={() => setPreview({ url: `${BASE_URL}/fill/samples/${item.id}/${file}`, name: file })}>
-                {file}</button>{file === item.template && " (template)"}
+                <FileIcon name={file} />{file}</button>
             </li>)}</ul>
             <Button type="button" onClick={() => start({ sampleId: item.id })}>Try this example</Button>
           </Example>)}
@@ -475,6 +525,24 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
   }
 
   const open = slots.filter(s => NEEDS_USER.includes(toneOf(s.id)) && !waiting(s.id)).length;
+  /** Go through the blanks that need the user, from the selected one onwards. */
+  const reviewNext = () => {
+    const list = slots.filter(s => NEEDS_USER.includes(toneOf(s.id)) && !waiting(s.id));
+    const at = slots.findIndex(s => s.id === selected);
+    const next = list.find(s => slots.indexOf(s) > at) || list[0];
+    document.getElementById(`cell-${next.id}`)?.scrollIntoView?.({ block: "nearest" });
+    select(next.id);
+  };
+  const count = (...wanted: Tone[]) => slots.filter(s => wanted.includes(toneOf(s.id)) && !waiting(s.id)).length;
+  const shares = [
+    { label: "with proof", color: "#2f8a5f", total: count("verified") },
+    { label: "confirmed by you", color: "#8cc3a6", total: count("confirmed") },
+    { label: "AI analysis", color: "#7f78cf", total: count("analysis") },
+    { label: "from one website", color: "#e09a4a", total: count("unofficial") },
+    { label: "for you to check", color: "#cf3f35", total: open },
+    { label: open ? "waiting for your choice" : "to work out again", color: "#e59b95", total: slots.filter(s => waiting(s.id)).length },
+    { label: "not needed", color: "#b4bfd1", total: count("not_applicable") },
+  ].filter(share => share.total > 0);
   const ready = slots.filter(s => toneOf(s.id) !== "pending").length;
   const slot = slots.find(s => s.id === selected);
   const answer = selected ? answers[selected] : undefined;
@@ -492,6 +560,7 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
           : open ? `${open} ${open === 1 ? "blank needs" : "blanks need"} your attention` : "Every blank has an answer"}</p>
       </div>
       <ExportBox>
+        {!running && open > 0 && <Button type="button" onClick={reviewNext}>Check the next one</Button>}
         <label><input type="checkbox" checked={reviewed} disabled={running} onChange={e => setReviewed(e.target.checked)} />
           I have reviewed the answers</label>
         <Button type="button" disabled={running || saving === "busy" || saving === "done"} onClick={save}>
@@ -500,22 +569,30 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
           Download {name.toLowerCase().endsWith(".xlsx") ? "Excel" : "Word"} file</Button>
       </ExportBox>
     </ResultHead>
-    {steps.length > 0 && <Activity>
+    {!slots.length && <Reading aria-label="Progress">{(steps.length ? steps : ["Sending your files"]).map((step, index, all) => <li key={index}>
+      <Icon name={index < all.length - 1 ? "check" : "dot"} size={index < all.length - 1 ? 15 : 14} />{step}</li>)}</Reading>}
+    {slots.length > 0 && <Meter>
+      <div aria-hidden="true">{shares.map(share => <span key={share.label} style={{ flex: `${share.total} 0 0`, background: share.color }} />)}
+        {running && <span style={{ flex: `${slots.length - ready} 0 0` }} />}</div>
+      <ul aria-label="Answers by status">{shares.map(share => <li key={share.label}>
+        <i style={{ background: share.color }} />{share.total} {share.label}</li>)}</ul>
+    </Meter>}
+    {slots.length > 0 && steps.length > 0 && <Activity>
       <summary>{running ? steps[steps.length - 1] : `How the answers were found (${steps.length} steps)`}</summary>
       <ol>{steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
     </Activity>}
     {law && <LawBox aria-label="Law used">
       {law.laws.length ? <>
         <h2>Law used for this check</h2>
-        <ul>{law.laws.map(item => <li key={item.name}>
+        <div><ul>{law.laws.map(item => <li key={item.name}>
           <a href={item.url} target="_blank" rel="noopener noreferrer">{item.name.split(" | ")[0]}</a>
           {item.sections.length > 0 && `, ${item.sections.join(", ")}`}
           <p>{item.reason}</p>
           <details><summary>Why it applies</summary><Citations items={item.citations} urlOf={photoUrl} /></details>
         </li>)}</ul>
-        <small>Chosen by AI and checked against the official text and dates. This is not legal advice.</small>
+        <small>Chosen by AI and checked against the official text and dates. This is not legal advice.</small></div>
       </> : <><h2>The law could not be confirmed</h2>
-        <p>Answers about the law are left blank. {law.problem}</p></>}
+        <p>It is not proven which law applies to your situation. Answers about the law come from the pages they cite, so check them before you rely on them.</p></>}
     </LawBox>}
     <Workspace>
       <div>
@@ -535,9 +612,12 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
         </table></Sheet>)}
       </div>
       <Evidence ref={panel} aria-label="Evidence" aria-live="polite" tabIndex={0}>
-        {!slot ? <><h2>Evidence</h2><p>Select an answer to see where it came from.</p></> : <>
+        {!slot ? <><h2>Evidence</h2><p>Select an answer to see where it came from.</p>
+          <dl>{MEANINGS.map(([tone, meaning]) => <div key={tone}><dt><Status tone={tone} /></dt><dd>{meaning}</dd></div>)}</dl></> : <>
+          <BackButton type="button" onClick={() => document.getElementById(`cell-${slot.id}`)?.scrollIntoView({ block: "center" })}>
+            Back to the form</BackButton>
           <h2>{slot.group === "fields" || /^Table/.test(slot.group_label) ? slot.label : `${slot.group_label}: ${slot.label}`}</h2>
-          <p><Badge $tone={toneOf(slot.id)}>{waiting(slot.id) ? "Follows your choice" : LABELS[toneOf(slot.id)]}</Badge></p>
+          <p><Status tone={toneOf(slot.id)} follows={waiting(slot.id)} /></p>
           {source && waiting(slot.id) && <p>This follows from {source.label}. Choose the right value there first.
             {" "}<Button type="button" onClick={() => select(source.id)}>Go to {source.label}</Button></p>}
           {source && !waiting(slot.id) && <p>{result ? `Based on ${source.label} ${edits[source.id]}, which you chose.`
@@ -546,14 +626,14 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
           {answer?.note && <p>{answer.note}</p>}
           {(answer?.problem || failed[slot.id]) && <p>Left blank because: {answer?.problem || failed[slot.id]}</p>}
           {(result || answer)?.calculation && <p>Calculation: {(result || answer)?.calculation}</p>}
-          {source ? !result && answer?.alternatives.map((option, index) => <section key={index}>
+          {source ? !result && answer?.alternatives.map((option, index) => <Choice key={index}>
             <h3>{option.value}</h3>
             <p>If {source.label} is {answers[source.id]?.alternatives[index]?.value}{option.calculation && `: ${option.calculation}`}</p>
-          </section>) : answer?.alternatives.map((option, index) => <section key={index}>
+          </Choice>) : answer?.alternatives.map((option, index) => <Choice key={index}>
             <h3>{option.value}</h3>
             <Citations items={option.citations} urlOf={photoUrl} />
-            <Button type="button" onClick={() => confirm(slot.id, option.value)}>Use {option.value}</Button>
-          </section>)}
+            <Button type="button" $primary={edits[slot.id] !== option.value} onClick={() => confirm(slot.id, option.value)}>Use {option.value}</Button>
+          </Choice>)}
           {answer && (result || answer).citations.length > 0 && <><h3>Sources</h3>
             <Citations items={(result || answer).citations} urlOf={photoUrl} /></>}
           <label htmlFor="answer">Your answer</label>

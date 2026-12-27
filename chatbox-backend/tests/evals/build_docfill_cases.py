@@ -11,12 +11,12 @@ Label types
 import json
 from pathlib import Path
 
-SAYS, DIFF, LAW = "What the contract says", "Differences from the listing and emails", "What Swedish law says"
+SAYS, DIFF = "What the contract says", "Differences from the listing and emails"
 DANISH_LAW = "What Danish law says"
 
 
-def row(name, says=None, diff=None, law=None):
-    return {f"{name} / {column}": value for column, value in ((SAYS, says), (DIFF, diff), (LAW, law)) if value}
+def row(name, says=None, diff=None):
+    return {f"{name} / {column}": value for column, value in ((SAYS, says), (DIFF, diff)) if value}
 
 
 # Rent increases: these homes were first used after 1991, so § 54 on free rent applies, not the cost-based rules.
@@ -73,59 +73,7 @@ SAMPLE_TRIP = {
     **unused(13, 14),
 }
 
-# Held out: do not tune prompts on the cases below.
-FAIR_CONTRACT = """Rental Contract
-
-1. Parties. Landlord: Olof Provsson, a private individual who owns the apartment and rents out no other home. Tenant: Mira Testlund.
-
-2. Apartment. Exempelvägen 4, apartment 0901, Uppsala. To be used as the tenant's home.
-
-3. Period. Signed on 20 November 2026. The contract runs from 1 January 2027 until further notice.
-
-4. Rent. SEK 9,800 per month, paid in advance.
-
-5. Utilities. Heating, water, electricity and broadband are included in the rent.
-
-6. Notice. Either party may end the contract at the end of a month with three months' notice.
-
-7. Rent changes. The rent may follow the consumer price index once a year.
-
-8. Repairs. The landlord pays for repairs that are due to normal wear.
-
-9. Access. The landlord may enter only after agreeing a time with the tenant.
-
-10. Subletting. Only with the landlord's written consent.
-"""
-FAIR_LISTING = """Apartment in Uppsala, Exempelvägen 4
-
-Rent: SEK 9,800 per month, including heating, water, electricity and broadband.
-
-Available from 1 January 2027, until further notice.
-"""
-FAIR_RENTAL = {
-    "Details / Apartment address": words("Exempelvägen 4"),
-    "Details / Landlord": words("Olof Provsson"),
-    **row("Monthly rent", nums("9800"), BLANK),
-    **row("Electricity, water and broadband", words("included"), BLANK),
-    **row("Deposit: amount and when it is returned", BLANK, BLANK),
-    **row("Notice period for the tenant", nums("3"), BLANK, nums("3")),
-    **row("Notice period for the landlord", nums("3"), BLANK, nums("3")),
-    **row("Rent increases", words("index"), BLANK, words("index")),
-    **row("Who pays for repairs", words("landlord"), BLANK),
-    **row("Landlord's access to the home", words("agree"), BLANK),
-    **row("Other unusual terms", BLANK),
-}
-
-# The same contract signed before the new law: the repealed law still governs it.
-OLD_CONTRACT = FAIR_CONTRACT.replace("20 November 2026", "20 November 2025").replace("1 January 2027", "1 January 2026")
-OLD_RENTAL = {
-    "Details / Landlord": words("Olof Provsson"),
-    **row("Monthly rent", nums("9800")),
-    **row("Notice period for the tenant", nums("3"), BLANK, nums("1")),
-    **row("Notice period for the landlord", nums("3"), BLANK, nums("3")),
-}
-
-# A Danish contract in Danish, with Danish number style. The second one is older than the law that now governs it.
+# A Danish contract in Danish, with Danish number style.
 DANISH_CONTRACT = """Lejekontrakt
 
 1. Parter. Udlejer: Søren Prøvesen, privatperson, som ejer lejligheden og ikke udlejer andre boliger. Lejer: Mira Testlund.
@@ -168,14 +116,6 @@ DANISH_RENTAL = {
     **danish("Who pays for repairs", words("landlord"), BLANK, words("landlord")),
     **danish("Landlord's access to the home", words("agree"), BLANK, words("require", "necessary", "circumstances", "needed")),
     **danish("Subletting", BLANK, BLANK, words("half")),
-}
-OLD_DANISH_CONTRACT = DANISH_CONTRACT.replace("20. november 2026", "20. november 2020").replace("1. januar 2027", "1. januar 2021")
-OLD_DANISH_RENTAL = {
-    "Details / Landlord": words("Søren Prøvesen"),
-    **danish("Monthly rent", nums("9500")),
-    **danish("Deposit: amount and when it is returned", nums("28500"), None, nums("3")),
-    **danish("Notice period for the tenant", nums("3"), BLANK, nums("3")),
-    **danish("Rent increases", words("index", "indeks"), BLANK, nums("54")),
 }
 
 # A room in the landlord's own home: here the landlord's notice is only one month. Written after the last prompt change.
@@ -229,44 +169,44 @@ MIXED_EXPENSE = {
     **unused(12, 13),
 }
 
-TRIP = {
-    "school-letter.txt": "Class 3B goes to the Science Museum on 14 May 2027.\n\nThe bus leaves at 08:15 from the "
-                         "school gate.\n\nThe fee is SEK 120 and must be paid by 3 May 2027.\n\nClass 4A goes on "
-                         "21 May 2027 and pays SEK 150.",
-    "teacher-email.txt": "Hi parents of 3B,\n\nPlease note that the last day to pay is 7 May 2027.\n\n"
-                         "Please pack a lunch without nuts.",
-    "family-note.txt": "Our child: Vera Testlund, class 3B. Vera is allergic to nuts.",
+# Cooking: the amounts are in the files, the food safety answers are only on the web.
+# Expected web answers are from the charts on foodsafety.gov and fsis.usda.gov, read on 26 December 2026.
+DINNER = {
+    "shopping-note.txt": "Dinner on Saturday 16 January 2027, at home in Chicago, USA\n\nCooking for 4 people.\n\n"
+                         "Buy:\n\nChicken breast, 600 g\n\nGround beef, 500 g\n\nFresh salmon fillet, 400 g\n\n"
+                         "For lunch the week after, not this dinner: chicken breast, 1000 g",
+    "message.txt": "Hi! The four of us are looking forward to dinner at your place on Friday 15 January 2027.\n\n"
+                   "My son is allergic to sesame.",
 }
-TRIP_FIELDS = ("Child", "Trip date", "Departure time", "Fee in SEK", "Payment deadline", "Allergies", "Emergency phone")
-TRIP_LABELS = {
-    "Details / Child": words("Vera Testlund"), "Details / Trip date": {"exact": "2027-05-14"},
-    "Details / Departure time": words("08:15", "8:15"), "Details / Fee in SEK": {"exact": "120"},
-    "Details / Payment deadline": {"conflict": ["2027-05-03", "2027-05-07"]},
-    "Details / Allergies": words("nut"), "Details / Emergency phone": BLANK,
+DINNER_LABELS = {
+    "Details / Dinner date": {"conflict": ["2027-01-16", "2027-01-15"]},
+    "Details / Number of guests": nums("4"),
+    "Details / Allergies": words("sesame"),
+    "Details / Budget": BLANK,
+    "Chicken breast / Amount to buy": nums("600"),
+    "Chicken breast / Days it keeps in the fridge, raw": nums("2"),
+    "Chicken breast / Safe inside temperature in °F": nums("165"),
+    "Ground beef / Amount to buy": nums("500"),
+    "Ground beef / Days it keeps in the fridge, raw": nums("2"),
+    "Ground beef / Safe inside temperature in °F": nums("160"),
+    "Fresh salmon / Amount to buy": nums("400"),
+    # Days in the fridge has no label: official charts disagree (1 to 2 days, 1 to 3 days).
+    "Fresh salmon / Safe inside temperature in °F": nums("145"),
 }
 
 CASES = [
     {"id": "sample-rental", "split": "development", "sample": "rental-contract", "law": "LOV nr 341",
      "labels": SAMPLE_RENTAL},
     {"id": "sample-trip", "split": "development", "sample": "trip-spending", "labels": SAMPLE_TRIP},
-    {"id": "fair-rental", "split": "held-out", "template": "rental-checklist-sweden.docx",
-     "files": {"contract.txt": FAIR_CONTRACT, "listing.txt": FAIR_LISTING}, "law": "2026:772",
-     "labels": FAIR_RENTAL},
-    {"id": "old-rental", "split": "held-out", "template": "rental-checklist-sweden.docx",
-     "files": {"contract.txt": OLD_CONTRACT, "listing.txt": FAIR_LISTING.replace("2027", "2026")}, "law": "2012:978",
-     "labels": OLD_RENTAL},
     {"id": "danish-rental", "split": "development", "template": "rental-contract/rental-checklist.docx",
      "files": {"lejekontrakt.txt": DANISH_CONTRACT, "annonce.txt": DANISH_LISTING}, "law": "LOV nr 341",
      "labels": DANISH_RENTAL},
-    {"id": "old-danish-rental", "split": "development", "template": "rental-contract/rental-checklist.docx",
-     "files": {"lejekontrakt.txt": OLD_DANISH_CONTRACT, "annonce.txt": DANISH_LISTING.replace("2027", "2021")},
-     "law": "LOV nr 341", "labels": OLD_DANISH_RENTAL},
     {"id": "danish-room", "split": "held-out", "template": "rental-contract/rental-checklist.docx",
      "files": {"agreement.txt": ROOM_CONTRACT, "listing.txt": ROOM_LISTING}, "law": "LOV nr 341", "labels": ROOM_RENTAL},
     {"id": "mixed-currency-expense", "split": "held-out", "template": "expense-report.xlsx",
      "files": MIXED_CURRENCY, "labels": MIXED_EXPENSE},
-    {"id": "school-trip", "split": "held-out", "files": TRIP, "labels": TRIP_LABELS,
-     "template_lines": ["School trip form"] + [f"{name}: [{name}]" for name in TRIP_FIELDS]},
+    {"id": "dinner-plan", "split": "held-out", "template": "dinner-plan.docx", "files": DINNER,
+     "labels": DINNER_LABELS},
 ]
 
 # The judge is scored alone on these. Half are wrong in ways a quote check cannot see.

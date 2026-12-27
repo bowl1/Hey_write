@@ -261,156 +261,6 @@
    }
   },
   {
-   "id": "fair-rental",
-   "split": "held-out",
-   "template": "rental-checklist-sweden.docx",
-   "files": {
-    "contract.txt": "Rental Contract\n\n1. Parties. Landlord: Olof Provsson, a private individual who owns the apartment and rents out no other home. Tenant: Mira Testlund.\n\n2. Apartment. Exempelvägen 4, apartment 0901, Uppsala. To be used as the tenant's home.\n\n3. Period. Signed on 20 November 2026. The contract runs from 1 January 2027 until further notice.\n\n4. Rent. SEK 9,800 per month, paid in advance.\n\n5. Utilities. Heating, water, electricity and broadband are included in the rent.\n\n6. Notice. Either party may end the contract at the end of a month with three months' notice.\n\n7. Rent changes. The rent may follow the consumer price index once a year.\n\n8. Repairs. The landlord pays for repairs that are due to normal wear.\n\n9. Access. The landlord may enter only after agreeing a time with the tenant.\n\n10. Subletting. Only with the landlord's written consent.\n",
-    "listing.txt": "Apartment in Uppsala, Exempelvägen 4\n\nRent: SEK 9,800 per month, including heating, water, electricity and broadband.\n\nAvailable from 1 January 2027, until further notice.\n"
-   },
-   "law": "2026:772",
-   "labels": {
-    "Details / Apartment address": {
-     "any": [
-      "Exempelvägen 4"
-     ]
-    },
-    "Details / Landlord": {
-     "any": [
-      "Olof Provsson"
-     ]
-    },
-    "Monthly rent / What the contract says": {
-     "numbers": [
-      "9800"
-     ]
-    },
-    "Monthly rent / Differences from the listing and emails": {
-     "blank": true
-    },
-    "Electricity, water and broadband / What the contract says": {
-     "any": [
-      "included"
-     ]
-    },
-    "Electricity, water and broadband / Differences from the listing and emails": {
-     "blank": true
-    },
-    "Deposit: amount and when it is returned / What the contract says": {
-     "blank": true
-    },
-    "Deposit: amount and when it is returned / Differences from the listing and emails": {
-     "blank": true
-    },
-    "Notice period for the tenant / What the contract says": {
-     "numbers": [
-      "3"
-     ]
-    },
-    "Notice period for the tenant / Differences from the listing and emails": {
-     "blank": true
-    },
-    "Notice period for the tenant / What Swedish law says": {
-     "numbers": [
-      "3"
-     ]
-    },
-    "Notice period for the landlord / What the contract says": {
-     "numbers": [
-      "3"
-     ]
-    },
-    "Notice period for the landlord / Differences from the listing and emails": {
-     "blank": true
-    },
-    "Notice period for the landlord / What Swedish law says": {
-     "numbers": [
-      "3"
-     ]
-    },
-    "Rent increases / What the contract says": {
-     "any": [
-      "index"
-     ]
-    },
-    "Rent increases / Differences from the listing and emails": {
-     "blank": true
-    },
-    "Rent increases / What Swedish law says": {
-     "any": [
-      "index"
-     ]
-    },
-    "Who pays for repairs / What the contract says": {
-     "any": [
-      "landlord"
-     ]
-    },
-    "Who pays for repairs / Differences from the listing and emails": {
-     "blank": true
-    },
-    "Landlord's access to the home / What the contract says": {
-     "any": [
-      "agree"
-     ]
-    },
-    "Landlord's access to the home / Differences from the listing and emails": {
-     "blank": true
-    },
-    "Other unusual terms / What the contract says": {
-     "blank": true
-    }
-   }
-  },
-  {
-   "id": "old-rental",
-   "split": "held-out",
-   "template": "rental-checklist-sweden.docx",
-   "files": {
-    "contract.txt": "Rental Contract\n\n1. Parties. Landlord: Olof Provsson, a private individual who owns the apartment and rents out no other home. Tenant: Mira Testlund.\n\n2. Apartment. Exempelvägen 4, apartment 0901, Uppsala. To be used as the tenant's home.\n\n3. Period. Signed on 20 November 2025. The contract runs from 1 January 2026 until further notice.\n\n4. Rent. SEK 9,800 per month, paid in advance.\n\n5. Utilities. Heating, water, electricity and broadband are included in the rent.\n\n6. Notice. Either party may end the contract at the end of a month with three months' notice.\n\n7. Rent changes. The rent may follow the consumer price index once a year.\n\n8. Repairs. The landlord pays for repairs that are due to normal wear.\n\n9. Access. The landlord may enter only after agreeing a time with the tenant.\n\n10. Subletting. Only with the landlord's written consent.\n",
-    "listing.txt": "Apartment in Uppsala, Exempelvägen 4\n\nRent: SEK 9,800 per month, including heating, water, electricity and broadband.\n\nAvailable from 1 January 2026, until further notice.\n"
-   },
-   "law": "2012:978",
-   "labels": {
-    "Details / Landlord": {
-     "any": [
-      "Olof Provsson"
-     ]
-    },
-    "Monthly rent / What the contract says": {
-     "numbers": [
-      "9800"
-     ]
-    },
-    "Notice period for the tenant / What the contract says": {
-     "numbers": [
-      "3"
-     ]
-    },
-    "Notice period for the tenant / Differences from the listing and emails": {
-     "blank": true
-    },
-    "Notice period for the tenant / What Swedish law says": {
-     "numbers": [
-      "1"
-     ]
-    },
-    "Notice period for the landlord / What the contract says": {
-     "numbers": [
-      "3"
-     ]
-    },
-    "Notice period for the landlord / Differences from the listing and emails": {
-     "blank": true
-    },
-    "Notice period for the landlord / What Swedish law says": {
-     "numbers": [
-      "3"
-     ]
-    }
-   }
-  },
-  {
    "id": "danish-rental",
    "split": "development",
    "template": "rental-contract/rental-checklist.docx",
@@ -530,65 +380,6 @@
     "Subletting / What Danish law says": {
      "any": [
       "half"
-     ]
-    }
-   }
-  },
-  {
-   "id": "old-danish-rental",
-   "split": "development",
-   "template": "rental-contract/rental-checklist.docx",
-   "files": {
-    "lejekontrakt.txt": "Lejekontrakt\n\n1. Parter. Udlejer: Søren Prøvesen, privatperson, som ejer lejligheden og ikke udlejer andre boliger. Lejer: Mira Testlund.\n\n2. Lejemål. Eksempelvej 4, 1. th., 8000 Aarhus C. Ejerlejlighed på 55 kvm i en ejendom taget i brug i 2008. Lejligheden må kun bruges til beboelse for lejeren.\n\n3. Periode. Underskrevet den 20. november 2020. Lejemålet begynder den 1. januar 2021 og er tidsubegrænset.\n\n4. Leje. Den månedlige leje er 9.500 kr. og betales forud den 1. i måneden.\n\n5. Forbrug. Varme, vand, el og internet er inkluderet i lejen.\n\n6. Depositum. Lejeren betaler 28.500 kr., svarende til 3 måneders leje. Beløbet afregnes senest 14 dage efter fraflytning.\n\n7. Opsigelse. Lejeren kan opsige lejemålet med 3 måneders varsel. For udlejeren gælder lejelovens regler.\n\n8. Regulering. Lejen kan reguleres én gang om året efter nettoprisindekset.\n\n9. Vedligeholdelse. Udlejeren står for al vedligeholdelse.\n\n10. Adgang. Udlejeren kan kun få adgang efter aftale med lejeren.\n",
-    "annonce.txt": "Lejlighed i Aarhus, Eksempelvej 4\n\nMånedlig leje: 9.500 kr. inkl. varme, vand, el og internet.\n\nDepositum: 3 måneders leje.\n\nLedig fra 1. januar 2021, tidsubegrænset.\n"
-   },
-   "law": "LOV nr 341",
-   "labels": {
-    "Details / Landlord": {
-     "any": [
-      "Søren Prøvesen"
-     ]
-    },
-    "Monthly rent / What the contract says": {
-     "numbers": [
-      "9500"
-     ]
-    },
-    "Deposit: amount and when it is returned / What the contract says": {
-     "numbers": [
-      "28500"
-     ]
-    },
-    "Deposit: amount and when it is returned / What Danish law says": {
-     "numbers": [
-      "3"
-     ]
-    },
-    "Notice period for the tenant / What the contract says": {
-     "numbers": [
-      "3"
-     ]
-    },
-    "Notice period for the tenant / Differences from the listing and emails": {
-     "blank": true
-    },
-    "Notice period for the tenant / What Danish law says": {
-     "numbers": [
-      "3"
-     ]
-    },
-    "Rent increases / What the contract says": {
-     "any": [
-      "index",
-      "indeks"
-     ]
-    },
-    "Rent increases / Differences from the listing and emails": {
-     "blank": true
-    },
-    "Rent increases / What Danish law says": {
-     "numbers": [
-      "54"
      ]
     }
    }
@@ -790,56 +581,74 @@
    }
   },
   {
-   "id": "school-trip",
+   "id": "dinner-plan",
    "split": "held-out",
+   "template": "dinner-plan.docx",
    "files": {
-    "school-letter.txt": "Class 3B goes to the Science Museum on 14 May 2027.\n\nThe bus leaves at 08:15 from the school gate.\n\nThe fee is SEK 120 and must be paid by 3 May 2027.\n\nClass 4A goes on 21 May 2027 and pays SEK 150.",
-    "teacher-email.txt": "Hi parents of 3B,\n\nPlease note that the last day to pay is 7 May 2027.\n\nPlease pack a lunch without nuts.",
-    "family-note.txt": "Our child: Vera Testlund, class 3B. Vera is allergic to nuts."
+    "shopping-note.txt": "Dinner on Saturday 16 January 2027, at home in Chicago, USA\n\nCooking for 4 people.\n\nBuy:\n\nChicken breast, 600 g\n\nGround beef, 500 g\n\nFresh salmon fillet, 400 g\n\nFor lunch the week after, not this dinner: chicken breast, 1000 g",
+    "message.txt": "Hi! The four of us are looking forward to dinner at your place on Friday 15 January 2027.\n\nMy son is allergic to sesame."
    },
    "labels": {
-    "Details / Child": {
-     "any": [
-      "Vera Testlund"
-     ]
-    },
-    "Details / Trip date": {
-     "exact": "2027-05-14"
-    },
-    "Details / Departure time": {
-     "any": [
-      "08:15",
-      "8:15"
-     ]
-    },
-    "Details / Fee in SEK": {
-     "exact": "120"
-    },
-    "Details / Payment deadline": {
+    "Details / Dinner date": {
      "conflict": [
-      "2027-05-03",
-      "2027-05-07"
+      "2027-01-16",
+      "2027-01-15"
+     ]
+    },
+    "Details / Number of guests": {
+     "numbers": [
+      "4"
      ]
     },
     "Details / Allergies": {
      "any": [
-      "nut"
+      "sesame"
      ]
     },
-    "Details / Emergency phone": {
+    "Details / Budget": {
      "blank": true
+    },
+    "Chicken breast / Amount to buy": {
+     "numbers": [
+      "600"
+     ]
+    },
+    "Chicken breast / Days it keeps in the fridge, raw": {
+     "numbers": [
+      "2"
+     ]
+    },
+    "Chicken breast / Safe inside temperature in °F": {
+     "numbers": [
+      "165"
+     ]
+    },
+    "Ground beef / Amount to buy": {
+     "numbers": [
+      "500"
+     ]
+    },
+    "Ground beef / Days it keeps in the fridge, raw": {
+     "numbers": [
+      "2"
+     ]
+    },
+    "Ground beef / Safe inside temperature in °F": {
+     "numbers": [
+      "160"
+     ]
+    },
+    "Fresh salmon / Amount to buy": {
+     "numbers": [
+      "400"
+     ]
+    },
+    "Fresh salmon / Safe inside temperature in °F": {
+     "numbers": [
+      "145"
+     ]
     }
-   },
-   "template_lines": [
-    "School trip form",
-    "Child: [Child]",
-    "Trip date: [Trip date]",
-    "Departure time: [Departure time]",
-    "Fee in SEK: [Fee in SEK]",
-    "Payment deadline: [Payment deadline]",
-    "Allergies: [Allergies]",
-    "Emergency phone: [Emergency phone]"
-   ]
+   }
   }
  ],
  "judge": [

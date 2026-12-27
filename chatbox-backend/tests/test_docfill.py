@@ -14,7 +14,7 @@ from PIL import Image
 
 from docfill import api, denmark, tracing, web
 from docfill.agent import Run, one_figure
-from docfill.law import Governing, check_choice
+from docfill.law import Governing, _same_law, check_choice
 from docfill.documents import Block, Document, DocumentError, parse_document
 from docfill.llm import ModelError, token_counts
 from docfill.retrieval import HybridIndex
@@ -277,15 +277,78 @@ class AgentTests(unittest.TestCase):
                          [("verified", "SEK 14,500"), ("verified", "14500")])
         self.assertNotIn("S1", model.seen[1][-1]["content"])
 
-    def test_external_answers_need_a_web_source_and_flag_unofficial_ones(self):
+    def test_external_answers_come_from_the_files_or_the_web_and_flag_unofficial_pages(self):
         answer, _, _ = fill("external", [submit(value="SEK 14,500", evidence=[RENT])] * 2)
-        self.assertEqual(answer["status"], "unverified")
+        self.assertEqual(answer["status"], "verified")  # the user's own file already had it
         for official, status in ((True, "verified"), (False, "unofficial")):
             page = Document("W1", "Law", "web", [Block("W1-1", "tidigast tre månader", "6 kap. 2 §")],
                             url="https://example.org", official=official)
             answer, _, _ = fill("external", [submit(value="Three months (6 kap. 2 §)", evidence=[
                 {"source_id": "W1-1", "quote": "tidigast tre månader"}])], pages=[page])
             self.assertEqual(answer["status"], status)
+        answer, _, _ = fill("external", [submit(value="SEK 14,500", evidence=[RENT, {"source_id": "W1-1", "quote": "tidigast tre månader"}])],
+                            pages=[page])
+        self.assertEqual(answer["status"], "verified")  # an extra page does not weaken what the file says
+
+    def test_two_independent_websites_confirm_each_other_anywhere(self):
+        def page(i, url, text="Boil the eggs for 7 minutes."):
+            return Document(f"W{i}", f"Page {i}", "web", [Block(f"W{i}-1", text, "Web page")], url=url)
+
+        def answer_from(*pages, value="7 minutes", kind="external", agree=True):
+            evidence = [{"source_id": p.blocks[0].id, "quote": p.blocks[0].text} for p in pages]
+            original = FakeModel.chat
+
+            def chat(model, messages, tools, force=None):
+                reply = original(model, messages, tools, force)
+                if force == "submit_verdicts":
+                    verdicts = json.loads(reply["tool_calls"][0]["function"]["arguments"])["verdicts"]
+                    return call("submit_verdicts", {"verdicts": [v | {"each_website_supports": agree} for v in verdicts]})
+                return reply
+            with patch.object(FakeModel, "chat", chat):
+                return fill(kind, [submit(value=value, evidence=evidence, calculation="7 * 1" if kind == "computed" else "")] * 2,
+                            pages=pages)[0]["status"]
+        one, two = page(1, "https://www.recipes.co.uk/a"), page(2, "https://cocina.example.mx/b")
+        self.assertEqual(answer_from(one), "unofficial")
+        self.assertEqual(answer_from(one, two), "verified")
+        self.assertEqual(answer_from(one, two, agree=False), "unofficial")  # the second model call is not convinced
+        self.assertEqual(answer_from(one, page(2, "https://m.recipes.co.uk/b")), "unofficial")  # one website, two pages
+        self.assertEqual(answer_from(one, page(2, "https://other.org/b", "Eggs are cooked in water.")), "unofficial")
+        copied = "Boil the eggs for 7 minutes. " * 5
+        self.assertEqual(answer_from(page(1, "https://a.org/a", copied), page(2, "https://b.org/b", copied)), "unofficial")
+        self.assertEqual(answer_from(one, value="7", kind="computed"), "unofficial")
+
+    def test_public_bodies_of_any_country_are_official_and_lookalikes_are_not(self):
+        for url in ("https://www.legislation.gov.uk/x", "https://www.irs.gov/", "https://www.nta.go.jp/", "https://www.sat.gob.mx/",
+                    "https://www.legifrance.gouv.fr/", "https://www.india.gov.in/", "https://www.who.int/", "https://laws.justice.gc.ca/",
+                    "https://www.gesetze-im-internet.de/bgb/", "https://www.borger.dk/"):
+            self.assertTrue(web.is_official(url), url)
+        for url in ("https://go.it/", "https://gov.example.com/", "https://irs.gov.example.com/", "https://mygov.uk.com/",
+                    "https://fakeborger.dk/", "https://gob.io/", "https://recipes.com/"):
+            self.assertFalse(web.is_official(url), url)
+        self.assertEqual([web.site(u) for u in ("https://a.b.example.com/x", "https://shop.example.co.uk", "https://example.de")],
+                         ["example.com", "example.co.uk", "example.de"])
+
+    def test_the_agent_cannot_make_up_addresses_that_could_carry_private_details(self):
+        run = Run(FakeModel({"t0:Answer": "external"}, []), word_template("Item", "Answer"), [CONTRACT])
+        run.found_urls.add("https://shop.example/hours?id=1")
+        page = Document("W1", "Hours", "web", [Block("W1-1", "Open 9 to 5", "Web page")], url="https://shop.example/hours")
+        with patch("docfill.agent.web.open_page", return_value=page) as opened:
+            for url in ("https://evil.example/karin", "https://www.legislation.gov.uk/x?q=karin"):
+                self.assertIn("Refused", run._open_page(url, "", ""))
+            opened.assert_not_called()
+            self.assertIn("Open 9 to 5", run._open_page("https://shop.example/hours?id=1", "hours", ""))
+            run._open_page("https://www.legislation.gov.uk/ukpga/1988/50/section/21", "", "")
+        self.assertEqual(opened.call_count, 2)
+
+    def test_quotes_dates_and_amounts_work_in_other_languages(self):
+        self.assertTrue(quote_in("每月租金5000元", Block("D1-1", "合同约定每月租金5000元，押金两个月。", "Page 1")))
+        self.assertTrue(quote_in("東京", Block("D1-1", "私は東京に住んでいます", "Page 1")))
+        for text in ("2026年3月5日", "5. März 2026", "5 de marzo de 2026", "5 mars 2026", "5 marca 2026", "5 maart 2026"):
+            self.assertEqual(dates(text)[0], {"2026-03-05"}, text)
+        self.assertEqual(numbers("₹1,50,000"), numbers("150000"))
+        self.assertEqual(numbers("Rp 150.000"), numbers("150000"))
+        self.assertEqual(unsupported_figures("11:00-14:30", ["Open 11:00 am - 2:30 pm"]), [])
+        self.assertEqual(unsupported_figures("15:30", ["Open 11:00 am - 2:30 pm"]), ["15"])
 
     def test_web_search_opens_pages_and_blocks_private_questions(self):
         mail = parse_document("D3", "landlord-emails.eml", load("rental-contract", "landlord-emails.eml"))
@@ -457,7 +520,24 @@ class LawTests(unittest.TestCase):
         self.assertEqual(self.check(), ([], "No law was given."))
         blog = statute("W1", "Blog", ("Web page", "Denna lag gäller när en fysisk person hyr ut."), official=False)
         blocks = {b.id: (d, b) for d in (OWNER, blog) for b in d.blocks}
-        self.assertIn("not an official source", check_choice(blocks, {"laws": [NEW]})[1])
+        self.assertIn("not a known official source", check_choice(blocks, {"laws": [NEW]})[1])
+        self.assertEqual(check_choice(blocks, {"laws": [NEW]}, unofficial_ok=True)[1], "")  # shown, but never as verified
+
+    def test_sections_on_separate_pages_belong_to_one_law_but_neighbouring_laws_do_not(self):
+        def law(path, host="www.example.org"):
+            return Document("W1", "Law", "web", [], url=f"https://{host}{path}")
+        for a, b, same in (("/bgb/__535.html", "/bgb/__551.html", True), ("/ukpga/1988/50/section/21", "/ukpga/1988/50/section/8", True),
+                           ("/ukpga/1988/50", "/ukpga/1988/50/section/21", True), ("/ukpga/1988/50", "/ukpga/1988/52", False),
+                           ("/eli/lta/2022/341", "/eli/lta/2022/99", False), ("/bgb/__535.html", "/stgb/__1.html", False)):
+            self.assertEqual(_same_law(law(a), law(b)), same, (a, b))
+        self.assertFalse(_same_law(law("/bgb/__1.html"), law("/bgb/__2.html", "other.org")))
+        self.assertEqual([b.location for b in self.sections("§ 535 Inhalt", "Section 21 Recovery", "Article 5 Droit", "第五条 租赁")],
+                         ["§ 535", "Section 21", "Article 5", "第五条"])
+
+    def sections(self, *lines):
+        page = Document("W1", "Law", "web")
+        web._add_text(page, "\n\n".join(line + " and what it says about this, in a full sentence." for line in lines))
+        return page.blocks
 
     def test_another_law_needs_a_reference_and_exact_sections(self):
         referral = [{"source_id": "W1-2", "quote": "tillämpas 12 kap. 26 § jordabalken"}]
@@ -497,13 +577,19 @@ class LawTests(unittest.TestCase):
         self.assertEqual((answer["status"], answer["value"]), ("unverified", ""))
         self.assertIn("not chosen", answer["problem"])
 
-    def test_without_a_proven_law_nothing_is_claimed_about_the_law(self):
-        choose = call("submit_law", {"laws": [NEW]})
-        answer, chosen, model = self.fill_law([choose] * 4 + [submit(status="missing", value="")], reject=["L1"])
-        self.assertEqual((answer["status"], answer["value"], chosen["laws"]), ("unverified", "", []))
-        self.assertIn("which law applies", answer["problem"])
+    def test_without_a_proven_law_an_answer_is_shown_only_as_something_to_check(self):
+        choose = [call("submit_law", {"laws": [NEW]})] * 4
+        answer, chosen, _ = self.fill_law(choose + [submit(status="missing", value="")], reject=["L1"])
+        self.assertEqual((answer["status"], answer["value"], chosen["laws"]), ("missing", "", []))
         self.assertIn("not proven", chosen["problem"])
-        self.assertEqual(model.questions, [])
+        cite = submit(value="Private landlords", evidence=[{"source_id": "W1-1", "quote": "Denna lag gäller när en fysisk person hyr ut"}])
+        answer, _, _ = self.fill_law(choose + [cite], reject=["L1"])
+        self.assertEqual(answer["status"], "unofficial")  # real official words, but perhaps from the wrong law
+        blog = Document("W1", "Blog", "web", [Block("W1-1", "Two months at most", "Web page")], url="https://blog.example/a")
+        with patch("docfill.agent.law.establish", return_value=(None, "Unknown country")):
+            answer, _, _ = fill("law", [submit(value="Two months", evidence=[{"source_id": "W1-1", "quote": "Two months at most"}])] * 2,
+                                pages=[blog])
+        self.assertEqual((answer["status"], answer["value"]), ("unverified", ""))  # one blog is no proof of a law
 
     def test_a_danish_law_also_covers_older_agreements_when_it_says_when_it_starts(self):
         law = statute("W1", "Lejeloven (LOV nr 341 af 22/03/2022)", ("§ 1, stk. 1", "§ 1. Loven gælder for leje."),
@@ -645,8 +731,12 @@ class RateTests(unittest.TestCase):
             for currency in ("RUB", "XXX"):
                 with self.assertRaisesRegex(web.FetchError, "has no"):
                     web.exchange_rate("W5", currency, "DKK", "2026-12-01")
-            with self.assertRaisesRegex(web.FetchError, "only available to"):
-                web.exchange_rate("W6", "EUR", "NOK", "2026-12-01")
+            for home, text in (("EUR", "1 USD = 0.9091 EUR"), ("JPY", "1 USD = 169.5455 JPY")):  # any pair, not only kroner
+                self.assertIn(text, web.exchange_rate("W6", "USD", home, "2026-12-01").blocks[0].text)
+            with self.assertRaisesRegex(web.FetchError, "Search the web"):
+                web.exchange_rate("W7", "EUR", "VND", "2026-12-01")
+            with self.assertRaisesRegex(web.FetchError, "three-letter"):
+                web.exchange_rate("W8", "EUR", "EUR", "2026-12-01")
 
     def test_one_request_serves_every_date_and_a_busy_service_is_retried(self):
         replies = [self.reply(429, headers={"retry-after": "7"}), self.reply(200, json=self.ROWS)]
