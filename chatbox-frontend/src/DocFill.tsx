@@ -71,6 +71,7 @@ async function readError(response: Response): Promise<string> {
   return "The service is unavailable. Please try again.";
 }
 
+const formatOf = (name: string) => /\.xlsx$/i.test(name) ? "Excel" : /\.pdf$/i.test(name) ? "PDF" : "Word";
 const messageOf = (problem: unknown) =>
   problem instanceof Error ? problem.message : "Something went wrong. Please try again.";
 
@@ -109,7 +110,7 @@ function Status({ tone, follows }: { tone: Tone; follows?: boolean }) {
   return <Badge $tone={tone}><Icon name={TONE_ICONS[tone]} size={13} />{follows ? "Follows your choice" : LABELS[tone]}</Badge>;
 }
 
-/** Position of a slot inside its table: "t:0:3:2" for Word, "x:0:B9" for Excel. */
+/** Position of a slot inside its table: "t:0:3:2" for Word and PDF, "x:0:B9" for Excel. */
 function rowOf(slot: Slot): string {
   const parts = slot.ref.split(":");
   return parts[0] === "t" ? parts[2] : parts[2].replace(/\D/g, "");
@@ -387,10 +388,10 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
   async function download() {
     if (!request) return;
     setError("");
-    const word = name.toLowerCase().endsWith(".docx");
+    const word = formatOf(name) === "Word";
     const values = Object.fromEntries(slots.map(({ id }) => {
       const tone = toneOf(id);
-      // A Word reader needs to see that a blank was checked; spreadsheet cells stay empty.
+      // A Word reader needs to see that a blank was checked; spreadsheet cells and PDF fields stay empty.
       const fallback = !word ? "" : tone === "missing" ? "Not found" : tone === "not_applicable" ? "–" : "";
       return [id, valueOf(id) || fallback];
     }));
@@ -478,11 +479,11 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
           <h2>Use your own files</h2>
           <fieldset>
             <label htmlFor="template">Template</label>
-            <small>Word or Excel. Leave table cells empty, or mark blanks with [Name] or ____.</small>
+            <small>Word, Excel or PDF, but not a scan. Leave table cells empty, or mark blanks with [Name] or ____.</small>
             <DropBox $filled={Boolean(template)}>
               {template ? <><FileIcon name={template.name} /><span>{template.name}</span></>
                 : <><Icon name="file" /><span><b>Choose a template</b> or drop it here</span></>}
-              <input id="template" type="file" accept=".docx,.xlsx" onChange={e => setTemplate(e.target.files?.[0] || null)} />
+              <input id="template" type="file" accept=".docx,.xlsx,.pdf" onChange={e => setTemplate(e.target.files?.[0] || null)} />
             </DropBox>
           </fieldset>
           <fieldset>
@@ -566,7 +567,7 @@ export default function DocFill({ user = null, signingIn = false, onSignIn, onSi
         <Button type="button" disabled={running || saving === "busy" || saving === "done"} onClick={save}>
           {saving === "busy" ? "Saving…" : saving === "done" ? "Saved" : savedId ? "Save changes" : "Save"}</Button>
         <Button $primary type="button" disabled={!reviewed || running} onClick={download}>
-          Download {name.toLowerCase().endsWith(".xlsx") ? "Excel" : "Word"} file</Button>
+          Download {formatOf(name)} file</Button>
       </ExportBox>
     </ResultHead>
     {!slots.length && <Reading aria-label="Progress">{(steps.length ? steps : ["Sending your files"]).map((step, index, all) => <li key={index}>

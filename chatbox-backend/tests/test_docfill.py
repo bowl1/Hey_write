@@ -851,9 +851,9 @@ class ApiTests(unittest.TestCase):
 
     def test_bad_uploads_return_a_clear_message(self):
         with TestClient(app) as client:
-            response = client.post("/fill/run", files=[("template", ("t.pdf", b"x")), ("files", ("a.txt", b"hi"))])
+            response = client.post("/fill/run", files=[("template", ("t.txt", b"x")), ("files", ("a.txt", b"hi"))])
             self.assertEqual((response.status_code, response.json()["detail"]),
-                             (400, "Templates must be Word (.docx) or Excel (.xlsx) files."))
+                             (400, "Templates must be Word (.docx), Excel (.xlsx) or PDF files."))
             self.assertEqual(client.post("/fill/run").status_code, 400)
             with patch("docfill.api.DeepSeek"):
                 response = client.post("/fill/run", files=[("template", ("t.docx", load("rental-contract", "rental-checklist.docx"))),

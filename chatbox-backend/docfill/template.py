@@ -1,12 +1,13 @@
-"""Find the blanks in a Word or Excel template and write answers back into them.
+"""Find the blanks in a Word, Excel or PDF template and write answers back into them.
 
-The original file is edited in place, so its layout, styles and formulas survive.
+The original file is edited in place, so its layout, styles and formulas survive. PDFs are handled in pdf_form.py.
 """
 
 from __future__ import annotations
 
 import io
 import re
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import date
 
@@ -41,11 +42,17 @@ class Template:
 
 def parse_template(name: str, data: bytes) -> Template:
     kind = suffix(name)
-    if kind not in {".docx", ".xlsx"}:
-        raise DocumentError("Templates must be Word (.docx) or Excel (.xlsx) files.")
+    if kind not in {".docx", ".xlsx", ".pdf"}:
+        raise DocumentError("Templates must be Word (.docx), Excel (.xlsx) or PDF files.")
     check_size(name, data)
     try:
-        outline, slots = (_docx_slots if kind == ".docx" else _xlsx_slots)(data)
+        if kind == ".pdf":
+            from .pdf_form import pdf_slots
+            outline, slots = pdf_slots(data)
+        else:
+            outline, slots = (_docx_slots if kind == ".docx" else _xlsx_slots)(data)
+    except DocumentError:
+        raise
     except Exception as exc:
         raise DocumentError(f"{name} could not be read as a template.") from exc
     if not slots:
@@ -54,6 +61,44 @@ def parse_template(name: str, data: bytes) -> Template:
     if len(slots) > MAX_SLOTS:
         raise DocumentError(f"This template has {len(slots)} blanks; the limit is {MAX_SLOTS}.")
     return Template(name, kind, outline, slots)
+
+
+def slot_list() -> tuple[list[Slot], Callable[..., str]]:
+    """An empty list of blanks, and a function that adds one and returns its mark for the outline."""
+    slots: list[Slot] = []
+
+    def add(**kwargs) -> str:
+        slot = Slot(id=f"S{len(slots) + 1}", **kwargs)
+        slots.append(slot)
+        return f"<{slot.id}>"
+
+    return slots, add
+
+
+def table_slots(index: int, rows: list[list[str]], add: Callable[..., str],
+                header: list[str] | None = None) -> tuple[list[str], list[str] | None]:
+    """One slot for each empty cell. Returns the rows with their marks, and the column titles."""
+    first = rows[0] if rows else []
+    if header is None and len(first) > 1 and all(first) and len(rows) > 1:
+        header = first
+    outline = []
+    for r, texts in enumerate(rows):
+        row_label = next((text for text in texts if text), "")
+        rendered = []
+        for c, text in enumerate(texts):
+            if text:
+                rendered.append(text)
+                continue
+            title = header[c] if header and c < len(header) else (texts[c - 1] if c else "")
+            labelled = bool(row_label) and header is not None
+            rendered.append(add(
+                label=title or row_label or "Blank",
+                column=f"t{index}:{title}",
+                group=f"t{index}r{r}" if labelled else f"t{index}",
+                group_label=row_label if labelled else f"Table {index + 1}",
+                ref=f"t:{index}:{r}:{c}"))
+        outline.append("| " + " | ".join(rendered) + " |")
+    return outline, header
 
 
 # ---------- Word ----------
@@ -84,12 +129,7 @@ def _docx_slots(data: bytes) -> tuple[str, list[Slot]]:
     from docx import Document
 
     outline: list[str] = []
-    slots: list[Slot] = []
-
-    def add(**kwargs) -> str:
-        slot = Slot(id=f"S{len(slots) + 1}", **kwargs)
-        slots.append(slot)
-        return f"<{slot.id}>"
+    slots, add = slot_list()
 
     for kind, index, item in _docx_items(Document(io.BytesIO(data))):
         if kind == "paragraph":
@@ -107,26 +147,7 @@ def _docx_slots(data: bytes) -> tuple[str, list[Slot]]:
                 outline.append(rendered)
             continue
 
-        rows = [_row_cells(row) for row in item.rows]
-        first = [cell.text.strip() for cell in rows[0]] if rows else []
-        header = first if len(first) > 1 and all(first) and len(rows) > 1 else None
-        for r, cells in enumerate(rows):
-            texts = [cell.text.strip() for cell in cells]
-            row_label = next((text for text in texts if text), "")
-            rendered = []
-            for c, text in enumerate(texts):
-                if text:
-                    rendered.append(text)
-                    continue
-                title = header[c] if header and c < len(header) else (texts[c - 1] if c else "")
-                labelled = bool(row_label) and header is not None
-                rendered.append(add(
-                    label=title or row_label or "Blank",
-                    column=f"t{index}:{title}",
-                    group=f"t{index}r{r}" if labelled else f"t{index}",
-                    group_label=row_label if labelled else f"Table {index + 1}",
-                    ref=f"t:{index}:{r}:{c}"))
-            outline.append("| " + " | ".join(rendered) + " |")
+        outline += table_slots(index, [[cell.text.strip() for cell in _row_cells(row)] for row in item.rows], add)[0]
     return "\n".join(outline), slots
 
 
@@ -182,12 +203,7 @@ def _xlsx_slots(data: bytes) -> tuple[str, list[Slot]]:
 
     workbook = load_workbook(io.BytesIO(data))
     outline: list[str] = []
-    slots: list[Slot] = []
-
-    def add(**kwargs) -> str:
-        slot = Slot(id=f"S{len(slots) + 1}", **kwargs)
-        slots.append(slot)
-        return f"<{slot.id}>"
+    slots, add = slot_list()
 
     for s, sheet in enumerate(workbook.worksheets):
         if sheet.max_row > 1000 or sheet.max_column > 50:
@@ -260,4 +276,7 @@ def export_template(name: str, data: bytes, answers: dict[str, str]) -> bytes:
     if unknown:
         raise DocumentError("The answers do not belong to this template.")
     values = {refs[slot_id]: value.strip() for slot_id, value in answers.items() if value and value.strip()}
+    if template.kind == ".pdf":
+        from .pdf_form import export_pdf
+        return export_pdf(data, values, {slot.ref: slot.label for slot in template.slots})
     return (_export_docx if template.kind == ".docx" else _export_xlsx)(data, values)

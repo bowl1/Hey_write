@@ -1,6 +1,6 @@
 # HeyWrite
 
-Upload a Word or Excel form and the files that hold the answers. HeyWrite fills in the form, checks every answer, and shows the exact words each one came from.
+Upload a Word, Excel or PDF form and the files that hold the answers. HeyWrite fills in the form, checks every answer, and shows the exact words each one came from.
 
 **Try it:** https://hey-write.vercel.app (no account needed)
 
@@ -12,7 +12,7 @@ The demo is a real run of the built-in trip example, with the waiting time sped 
 
 ## What it does
 
-- **Any form.** Word and Excel templates keep their formatting and formulas.
+- **Any form.** Word and Excel templates keep their formatting and formulas. PDF forms keep their pages: fields stay editable, and in a PDF without fields the answers are written into the blanks. An answer too long for its place goes on an extra page. A scan cannot be used as the form.
 - **Everyday files.** Photos, screenshots, scans, PDF, Word, Excel, email and text.
 - **Proof for every answer.** Each answer links to its quote. For photos, the line is outlined on the picture.
 - **Two websites or an official one.** An answer from the web counts as verified when a public body published it, or when two separate websites say the same. Otherwise you are asked to check the page.
@@ -63,7 +63,7 @@ flowchart LR
 ```
 
 - **Vercel** serves the page and passes `/api` calls to the backend.
-- **FastAPI** reads the files, runs the agent and streams each step and answer to the page as it is ready. It also writes the reviewed answers into the original Word or Excel file.
+- **FastAPI** reads the files, runs the agent and streams each step and answer to the page as it is ready. It also writes the reviewed answers into the original Word, Excel or PDF file.
 - **LangGraph** runs a think, use tools, check loop for each row, up to four rows at a time.
 - **Uploaded source files** are never stored. The database holds only forms that a signed-in user saves: the template, the answers and the quotes behind them. Row-level security keeps each user's forms private.
 
@@ -135,6 +135,7 @@ All cases and misses are in the [full report](chatbox-backend/tests/evals/report
 | Models | DeepSeek for the agent and judge, OpenAI embeddings for search |
 | Search | Semantic search and BM25, in memory for each request |
 | Photos | RapidOCR, on our own server |
+| PDF forms | pdfplumber to find the blanks, pypdf and ReportLab to fill them in |
 | Tracing | Langfuse: steps, times and token counts, never text from your files |
 | Accounts and saved forms | Supabase Auth, PostgreSQL with row-level security |
 

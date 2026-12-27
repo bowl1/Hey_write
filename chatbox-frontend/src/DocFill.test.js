@@ -64,6 +64,21 @@ test("the user settles conflicts, unverified text stays out, and export needs a 
   expect(JSON.parse(options.body.get("answers"))).toEqual({ S1: "SEK 14,500", S2: "13900", S3: "" });
 });
 
+test("a PDF form is downloaded as a PDF, and its open blanks stay empty", async () => {
+  const [answered, , open] = events[2].answers;
+  mockServer([{ ...events[0], name: "form.pdf" },
+    { type: "answers", answers: [answered, { ...open, slot_id: "S2" }, { ...open, slot_id: "S3", status: "missing" }] }, { type: "done" }]);
+  URL.createObjectURL = jest.fn(() => "blob:x");
+  URL.revokeObjectURL = jest.fn();
+  jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  await runExample();
+  fireEvent.click(screen.getByLabelText("I have reviewed the answers"));
+  fireEvent.click(screen.getByRole("button", { name: "Download PDF file" }));
+  await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalled());
+  const [, options] = global.fetch.mock.calls.find(([url]) => url.endsWith("/export"));
+  expect(JSON.parse(options.body.get("answers"))).toEqual({ S1: "SEK 14,500", S2: "", S3: "" });
+});
+
 test("a blank that follows from a disputed one is filled in by the same choice", async () => {
   const [contract, listing] = events[2].answers[1].alternatives.map(option => option.citations);
   mockServer([events[0], { type: "answers", answers: [

@@ -26,6 +26,7 @@ SAMPLES = json.loads((SAMPLES_DIR / "samples.json").read_text(encoding="utf-8"))
 MEDIA_TYPES = {
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".pdf": "application/pdf",
 }
 _slots = threading.BoundedSemaphore(2)  # simultaneous runs per server
 
